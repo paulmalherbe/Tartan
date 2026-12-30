@@ -37,6 +37,7 @@ aliases = {
     "arrivals": "print",
     "automatic": "auto",
     "back": "left",
+    "blank": "close",
     "c/card": "ccard",
     "cancel": "no",
     "change": "convert",

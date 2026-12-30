@@ -24,7 +24,7 @@ COPYING
     along with this program. If not, see <https://www.gnu.org/licenses/>.
 """
 
-import glob, imghdr, os, pathlib, time
+import glob, os, pathlib, time
 try:
     import requests
     REQ = True
@@ -604,6 +604,20 @@ Dear John Smith ...""")])
         self.fle["ftype"] = (("All", "*"),)
 
     def doEmbed(self, frt, pag, r, c, p, i, w):
+        allowed = {
+            "bmp":  "BMP files",
+            "gif":  "GIF 87a and 89a Files",
+            "jpg":  "JPG Image Files",
+            "jpeg": "JPEG Image Files",
+            "pbm":  "Portable Bitmap Files",
+            "pdf":  "Portable Document Format (If pymupdf is installed)",
+            "pgm":  "Portable Graymap Files",
+            "png":  "Portable Network Graphics",
+            "ppm":  "Portable Pixmap Files",
+            "rast": "Sun Raster Files",
+            "rgb":  "SGI ImgLib Files",
+            "tiff": "TIFF Files",
+            "xbm":  "X Bitmap Files"}
         if w:
             w = w.split(",")
             pdf = []
@@ -611,22 +625,11 @@ Dear John Smith ...""")])
                 if pathlib.Path(f).suffix == ".pdf" and FITZ:
                     pdf.append(f)
                     continue
-                if not imghdr.what(f):
-                    showError(self.opts["mf"].body, "Invalid File Type",
-                """Valid File Types are as Follows:
-
-bmp   BMP files
-gif   GIF 87a and 89a Files
-jpeg  JPEG data in JFIF or Exif formats
-pbm   Portable Bitmap Files
-pdf   Portable Document Format (If pymupdf is installed)
-pgm   Portable Graymap Files
-png   Portable Network Graphics
-ppm   Portable Pixmap Files
-rast  Sun Raster Files
-rgb   SGI ImgLib Files
-tiff  TIFF Files
-xbm   X Bitmap Files""")
+                if pathlib.Path(f).suffix.lstrip(".") not in allowed:
+                    txt = "Valid File Types are as Follows:\n"
+                    for t in allowed:
+                        txt = "%s\n%-4s %s" % (txt, t, allowed[t])
+                    showError(self.opts["mf"].body, "Invalid File Type", txt)
                     return "Invalid File Type"
             self.embed = w
         else:

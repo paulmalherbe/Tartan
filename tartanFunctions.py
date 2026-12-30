@@ -289,7 +289,7 @@ def cutpasteMenu(event):
     # Cut, copy and paste menu
     from TartanClasses import tkfont, MyMenu
     wid = event.widget
-    font = tkfont.Font(font=("Helvetica", 10))
+    font = tkfont.Font(font=("Arial", 10))
     wid.menu = MyMenu(wid, tearoff=False, takefocus=0, font=font)
     image = getImage("Cut", (20, 20))
     wid.menu.add_command(label="Cut", image=image, compound="left",
@@ -977,26 +977,27 @@ def doWriteExport(**args):
         if head:
             flenam.write(head + "\n")
         for valx in args["datas"]:
-            if valx[0] != "BODY":
-                continue
-            if not valx[1] or len(valx[1]) != len(args["forms"]):
-                # Blank line or invalid line length
-                continue
-            line = ""
-            for colc, valc in enumerate(valx[1]):
-                if type(valc) in (list, tuple):
-                    valc = valc[0]
-                if args["forms"][colc][0][0].lower() == "d" or \
-                   args["forms"][colc][0][1].lower() in ("d", "i", "l", "s"):
-                    if line:
-                        line = "%s,%s" % (line, valc)
+            if valx[0] in ("ULINES", "ULINED"):
+                flenam.write("\n")
+            elif valx[0] in ("BODY", "TOTAL"):
+                if not valx[1] or len(valx[1]) != len(args["forms"]):
+                    # Blank line or invalid line length
+                    continue
+                line = ""
+                for colc, valc in enumerate(valx[1]):
+                    if type(valc) in (list, tuple):
+                        valc = valc[0]
+                    if args["forms"][colc][0][0].lower() == "d" or \
+                    args["forms"][colc][0][1].lower() in ("d", "i", "l", "s"):
+                        if line:
+                            line = "%s,%s" % (line, valc)
+                        else:
+                            line = "%s" % valc
+                    elif line:
+                        line = '%s,"%s"' % (line, valc)
                     else:
-                        line = "%s" % valc
-                elif line:
-                    line = '%s,"%s"' % (line, valc)
-                else:
-                    line = '"%s"' % valc
-            flenam.write(line + "\n")
+                        line = '"%s"' % valc
+                flenam.write(line + "\n")
         # Save the csv file
         flenam.close()
         if view:
@@ -1780,7 +1781,7 @@ def getGreens(text, needed, keep=None):
         num = chk[num]
     return greens, first, endrks, None
 
-def getPtsRec(sql, cono, ccod, ctyp, game=None):
+def getPtsRec(sql, cono, ccod, ctyp, game=None, group=0):
     gtyp = sql.getRec("bwlgme", cols=["bcg_type"], where=[("bcg_cono", "=",
         cono), ("bcg_ccod", "=", ccod), ("bcg_game", "=", game)], limit=1)
     where = [
@@ -1791,7 +1792,7 @@ def getPtsRec(sql, cono, ccod, ctyp, game=None):
     if len(bwlpts) == 1:
         return bwlpts[0]
     for pts in bwlpts:
-        if pts[3] == game:
+        if pts[3] == game and pts[4] == group:
             return pts
 
 def getImage(name, siz=None, fle=None):
@@ -2287,26 +2288,7 @@ def getTrn(dbm, sys, cdt=None, jon=None, whr=None, odr=None, neg=True, zer="Y", 
         pay = rec[col.index("paid")]
         if pay is None:
             pay = 0.0
-        if cdt:
-            if sys == "crs":
-                ccc = ["sum(cra_amnt)"]
-                whr = [("cra_cono", "=", rec[0]), ("cra_acno", "=", rec[1]),
-                    ("cra_atyp", "=", rec[2]), ("cra_aref", "=", rec[3]),
-                    ("cra_curdt", ">", cdt)]
-            elif cdt and sys == "drs":
-                ccc = ["sum(dra_amnt)"]
-                whr = [("dra_cono", "=", rec[0]), ("dra_chain", "=", rec[1]),
-                    ("dra_acno", "=", rec[2]), ("dra_atyp", "=", rec[3]),
-                    ("dra_aref", "=", rec[4]), ("dra_curdt", ">", cdt)]
-            elif cdt:
-                ccc = ["sum(mta_amnt)"]
-                whr = [("mta_cono", "=", rec[0]), ("mta_memno", "=", rec[1]),
-                    ("mta_atyp", "=", rec[2]), ("mta_aref", "=", rec[3]),
-                    ("mta_curdt", ">", cdt)]
-            mor = sql.getRec(tab[1], cols=ccc, where=whr, limit=1)
-            if mor[0]:
-                pay = float(ASD(pay) + ASD(mor[0]))
-        rec[col.index("paid")] = pay
+            rec[col.index("paid")] = pay
         bal = float(ASD(amt) - ASD(pay))
         tot = float(ASD(tot) + ASD(bal))
         rec.append(bal)
@@ -2439,7 +2421,7 @@ def loadRcFile(rcfile=None, default=False):
         "errs": ["Y"],
         "wrkf": ["D"],
         "wrka": ["N"],
-        "mft": ["DejaVu Sans", "Helvetica"],
+        "mft": ["DejaVu Sans", "Arial"],
         "mfs": [0],
         "dft": ["DejaVu Sans Mono", "Courier New"],
         "dfs": [0],
@@ -2496,10 +2478,10 @@ def loadRcFile(rcfile=None, default=False):
                 rcdic[l[0].strip()] = l[1].strip()
         fle.close()
         if "dbase" not in rcdic or "dbname" not in rcdic:
-            raise Exception
-    except:
+            raise Exception("dbase or dbname not in rcdic")
+    except Exception as err:
         if not default:
-            return "error"
+            return "error\n%s" % err
     but = False
     for o in opts:
         if o not in rcdic:
@@ -2551,8 +2533,8 @@ def loadRcFile(rcfile=None, default=False):
                 for d in check:
                     if d:
                         os.makedirs(d)
-            except:
-                return "makedir (%s)" % d
+            except Exception as err:
+                return "makedir (%s)\n\n%s" % (d, err)
     return rcdic
 
 def luhnFunc(number):
@@ -2915,7 +2897,7 @@ def sendMail(server, ex, to, subj, mess="", attach=None, embed=None, check=False
             return
     except Exception as err:
         if not check:
-            showException(None, wrkdir, "Mail Server (%s %s) "\
+            showError(None, "Error", "Mail Server (%s %s) "\
                 "Invalid or Unavailable\n\n%s" % (host, port, err))
         return err
     if type(to) == str:
@@ -3119,10 +3101,11 @@ def showException(scrn, path, mess, maxTB=None, xits=None, dbm=None):
         try:
             if scrn.winfo_toplevel().state() == "withdrawn":
                 scrn.winfo_toplevel().deiconify()
-            ScrollText(scrn=scrn, title=title, mess=mess)
         except:
             pass
-    else:
+    try:
+        ScrollText(scrn=scrn, title=title, mess=mess)
+    except:
         print(mess)
 
 def showInfo(screen=None, head="", mess=""):

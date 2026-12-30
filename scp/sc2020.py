@@ -731,12 +731,12 @@ class sc2020(object):
             else:
                 head = (self.rnds * 26) + 25
             self.fpdf = MyFpdf(name=self.__class__.__name__, head=head,
-                font="Helvetica")
+                font="Arial")
             self.fpdf.doOrientation("set", "P")
             self.fpdf.font[2] = 5
         else:
             self.fpdf = MyFpdf(name=self.__class__.__name__, head=65,
-                font="Helvetica")
+                font="Arial")
         recs = self.sql.getRec("scpgme", cols=["scg_snum", "scg_subs"],
             where=self.gwhr, group="scg_snum, scg_subs",
             order="scg_snum, scg_subs")
@@ -1624,15 +1624,15 @@ Do you want to Re-Allocate Rinks for %s on %s?""" % (
             self.fpdf.set_xy(x, y)
             self.fpdf.image(self.logo, x+160, y, 29.375, 13.65)
         self.fpdf.set_xy(x, y)
-        self.fpdf.drawText(self.opts["conam"], font=["Helvetica", "B", 16],
+        self.fpdf.drawText(self.opts["conam"], font=["Arial", "B", 16],
             align="C")
         self.fpdf.drawText()
         if self.ctyp == "P" or self.playoff:
             self.fpdf.drawText("%s - Play-Offs" % (self.cdes),
-                font=["Helvetica", "B", 14], align="C")
+                font=["Arial", "B", 14], align="C")
         else:
             self.fpdf.drawText("%s - Section %s%s" % (self.cdes, sec, sub),
-                font=["Helvetica", "B", 14], align="C")
+                font=["Arial", "B", 14], align="C")
         self.fpdf.drawText()
         if not date:
             return
@@ -1729,7 +1729,7 @@ Do you want to Re-Allocate Rinks for %s on %s?""" % (
         y = self.fpdf.get_y()
         for txt in text:
             self.fpdf.drawText(txt, x=x, y=y, w=(cwth*25), border="TLRB",
-                fill=1, align="C", ctyp="M", font=["Helvetica", "B", 10])
+                fill=1, align="C", ctyp="M", font=["Arial", "B", 10])
             x += (cwth * 26)
         self.fpdf.drawText()
 

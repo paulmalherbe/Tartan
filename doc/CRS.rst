@@ -71,7 +71,15 @@ As with most data capture routines you will first have to enter the `Batch Detai
     + **V.A.T.** - The V.A.T. amount of the allocation.
     + **Details** - The details of the allocation.
     + Continue allocating the transaction until fully allocated.
-+ **Loans** - This screen only applies if Salaries and Wages are integrated with the G/L and the loans control account has been entered in the `Allocation` screen.
++ **LON** - This screen only applies if Loans are integrated with the G/L and the loans control account has been entered in the `Allocation` screen.
+    + **Acc-Num** - The employees number.
+    + **Ln** - The loan number.
+    + **Amount** - The loan amount allocated to this employee.
+    + **DRte-%** - The interest rate to be charged if the balance is in debit.
+    + **CRte-%** - The interest rate to be paid if the balance is in credit.
+    + **Mth** - The repayment period in months.
+    + **Repayment** - The monthly repayment amount.
++ **SLN** - This screen only applies if Salaries and Wages are integrated with the G/L and the staff loans control account has been entered in the `Allocation` screen.
     + **EmpNo** - The employees number.
     + **Ln** - The loan number.
     + **Amount** - The loan amount allocated to this employee.

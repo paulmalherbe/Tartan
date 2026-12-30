@@ -475,21 +475,21 @@ class bc2060(object):
 
     def printCards(self):
         recs = []
-        pts = getPtsRec(self.sql, self.opts["conum"], self.ccod,
-            self.ctyp, self.game)
-        if not pts:
-            showError(self.opts["mf"].window, "Error",
-                "Cannot Find Points Record (%s)" % self.ctyp)
-            self.doQuit()
-        skins = pts[self.sql.bwlpts_col.index("bcp_skins")]
-        sends = pts[self.sql.bwlpts_col.index("bcp_sends")]
         recs = self.sql.getRec("bwlgme", cols=["bcg_scod", "bcg_ocod",
-            "bcg_rink"], where=[("bcg_cono", "=", self.opts["conum"]),
-            ("bcg_ccod", "=", self.ccod), ("bcg_game", "=", self.game)],
-            order="bcg_rink")
+            "bcg_rink", "bcg_group"], where=[("bcg_cono", "=",
+            self.opts["conum"]), ("bcg_ccod", "=", self.ccod),
+            ("bcg_game", "=", self.game)], order="bcg_rink")
         chk = []
         skips = []
         for rec in recs:
+            pts = getPtsRec(self.sql, self.opts["conum"], self.ccod,
+                self.ctyp, self.game, rec[3])
+            if not pts:
+                showError(self.opts["mf"].window, "Error",
+                    "Cannot Find Points Record (%s)" % self.ctyp)
+                self.doQuit()
+            skins = pts[self.sql.bwlpts_col.index("bcp_skins")]
+            sends = pts[self.sql.bwlpts_col.index("bcp_sends")]
             if rec[0] in chk:
                 continue
             skp = self.sql.getRec("bwltab", cols=["btb_tab",

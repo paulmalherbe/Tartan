@@ -256,6 +256,10 @@ N - Period Movements will be Printed"""),
             if self.fpdf.newPage():
                 self.pageHeading()
             if self.rtype == "S":
+                if not vals[3].work:
+                    vals[3].disp = " " * len(vals[3].disp)
+                if not vals[4].work:
+                    vals[4].disp = " " * len(vals[4].disp)
                 self.fpdf.drawText("%s %1s %-40s %s %s" % (vals[0].disp,
                     vals[1].disp, vals[2].disp, vals[3].disp, vals[4].disp))
             else:

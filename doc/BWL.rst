@@ -321,8 +321,10 @@ Use this routine to create competition type records as follows:
 + **Retain Percentage** - What percentage of the shots of the games, not expunged, must be retained when split into groups.
 + **Number of Drawn Games** - The number of games which are randomly drawn. Enter 99 for a Round Robin.
 + **Teams Can Repeat** - *Yes* means teams can play against the same team again. *Last Only* means teams can only play against the same team again in the Final Game. *Never* means teams will never play against the same team again.
-+ **Different Drawn Games Scoring** - *None* means that all games have the same scoring format. *Drawn* means that drawn games have their own scoring format. *Round* means that all rounds could have their own scoring format. *Group* means that all rounds and all groups in that round could have there own scoring format.
-+ **Points Format** - The formats for Drawn and Strength V Strength games.
++ **Different Scoring Formats** - *None* means that all games have the same scoring format. *Drawn* means that drawn games have their own scoring format. *Round* means that all rounds could have their own scoring format. *Group* means that all rounds and all groups in that round could have there own scoring format.
++ **Final Game Play-Off** - In the Absence of Groups whether the Leading Teams in the Final Game will have a Play-Off.
++ **Play-Off Teams** - The number of teams in the Play-Off e.g. If this is 6 teams 1 and 2 will play for 1st and 2nd place, teams 3 and 4 will play for 3rd and 4th place teams 5 and 6 will play for 5th and 6th place. The rest of the teams will play Strength V Strength for 7th, 8th, 9th etc. places.
++ **Points Format** - The formats for Drawn, Strength V Strength and Play-Off games.
     + **Skins** - Whether or not to have skins.
     + **Number of Ends per Skin** - If skins were selected then enter the number of games per skin.
     + **Points Only** - Only points are to be captured i.e. no shots.

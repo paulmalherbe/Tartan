@@ -274,9 +274,9 @@ class gl4010(object):
             ("glt_refno", "", 0, "Reference", "Y"),
             ("glt_type", ("XX", gltrtp), 3, "Typ"),
             ("glt_batch", "", 0, "Batch"),
-            ("glt_tramt", "", 0, "       Debit"),
-            ("glt_tramt", "", 0, "      Credit"),
-            ("balance", "SD", 15.2, "     Balance"),
+            ("glt_tramt", "SD", 15.2, "Debit"),
+            ("glt_tramt", "SD", 15.2, "Credit"),
+            ("balance", "SD", 15.2, "Balance"),
             ("glt_desc", "", 0, "Remarks"),
             ("glt_seq", "", 0, "Sequence"))
         mthno, acctot = self.getObal()
@@ -430,9 +430,9 @@ class gl4010(object):
                     ["glt_refno", "Na", 9, "Reference"],
                     ["glt_type", "NA", 3, "Typ"],
                     ["glt_batch", "Na", 7, "BatchNo"],
-                    ["debit", "SD", 13.2, "       Debit "],
-                    ["credit", "SD", 13.2, "      Credit "],
-                    ["balance", "SD", 15.2, "     Balance "],
+                    ["debit", "SD", 15.2, "Debit"],
+                    ["credit", "SD", 15.2, "Credit"],
+                    ["balance", "SD", 15.2, "Balance"],
                     ["glt_desc", "NA", 30, "Remarks"]]
                 if acctot:
                     if acctot < 0:

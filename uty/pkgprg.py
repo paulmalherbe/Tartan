@@ -13,7 +13,6 @@ import sys
 import time
 import traceback
 
-
 def exeCmd(cmd):
     try:
         os.system(cmd)
@@ -73,14 +72,14 @@ mkcd = False
 newver = None
 publish = False
 incunc = True
-upgpip = False
+ugpip = False
 verinc = False
 windows = False
 linux = False
 onefle = False
 tmpfle = None
 try:
-    opts, args = getopt.getopt(sys.argv[1:], "b:ceghilopt:uv:w:")
+    opts, args = getopt.getopt(sys.argv[1:], "b:ceghilmopt:uv:w:")
 except:
     print("Required arguments missing", sys.argv[1:])
     sys.exit()
@@ -101,12 +100,20 @@ Usage: python pkgprg.py [options]
     -o Generate Onefile (%s)
     -i Increment Version (%s)
     -l Linux Executable (%s)
+    -m Only Generate changes.txt file
     -p Publish Version (%s)
     -t Temporary Work Directory (%s)
     -u Upgrade python modules (%s)
     -v New Version Number
-    -w Windows Installer for Architecture 0=all, 7, 8, 32 and 64 (False)""" % (bd, mkcd, email, incunc, verinc, linux, onefle, publish, tmpfle, upgpip))
+    -w Windows Installer for Architecture 0=all, 7, 8, 32 and 64 (False)""" % (
+        bd, mkcd, email, incunc, verinc, linux, onefle, publish, tmpfle, ugpip))
         exeCmd("python uty/mkwindows.py -h")
+        sys.exit()
+    elif o == "-m":
+        sys.path.insert(0, os.path.join(vd, "uty"))
+        import mkchgs
+        mkchgs.makeChgs()
+        os.system("vim changes.txt")
         sys.exit()
     elif o == "-b":
         bd = v
@@ -128,7 +135,7 @@ Usage: python pkgprg.py [options]
     elif o == "-t":
         tmpfle = v
     elif o == "-u":
-        upgpip = True
+        ugpip = True
     elif o == "-v":
         newver = v
     elif o == "-w":
@@ -182,10 +189,6 @@ else:
 os.chdir(pypath)
 if newver and newver != "%s.%s" % over:
     try:
-        if not os.path.exists("changes.txt"):
-            # Create changes.txt
-            sys.path.insert(0, os.path.join(pypath, "uty"))
-            import mkchgs
         # Change version number in ms0000.py, SYS.rst, Downloads.rst
         old = open("ms0000.py", "r")
         lin = old.readlines()
@@ -246,8 +249,13 @@ if newver and newver != "%s.%s" % over:
         exeCmd(sta)
         dif += " > ver/ver_%s.%s.diff" % tuple(cver)
         exeCmd(dif)
-        if os.path.exists("changes.txt"):
-            exeCmd("mv changes.txt ver/ver_%s.%s.changes" % (cver[0], cver[1]))
+        if not os.path.exists("changes.txt"):
+            # Create changes.txt
+            sys.path.insert(0, os.path.join(pypath, "uty"))
+            import mkchgs
+            mkchgs.makeChgs()
+            os.system("vim changes.txt")
+        exeCmd("mv changes.txt ver/ver_%s.%s.changes" % (cver[0], cver[1]))
         # Create changes module
         chg = open("tarchg.py", "w")
         chg.write('changes = """')
@@ -313,7 +321,7 @@ if incunc:
     # Update the zip with tarchg.py and tartan.ico
     exeCmd("zip -qr %s/tarzip tarchg.py tartan.ico" % bd)
     # Update the zip with uncommitted files
-    exeCmd("zip -qr %s/tarzip ass/*0.py bkm/*0.py bks/*0.py bwl/*0.py "\
+    exeCmd("zip -qru %s/tarzip ass/*0.py bkm/*0.py bks/*0.py bwl/*0.py "\
         "crs/*0.py csh/*0.py drs/*0.py gen/*0.py lon/*0.py mem/*0.py "\
         "mst/*0.py rca/*0.py rtl/*0.py scp/*0.py sls/*0.py str/*0.py "\
         "tab/*0.py ms0000.py TartanClasses.py tartanFunctions.py "\
@@ -379,11 +387,11 @@ if windows:
                 cmd = "mkwindows.py -a%s" % bit
                 if onefle:
                     cmd += " -o"
-                if upgpip:
+                if ugpip:
                     # Update dependancies
                     cmd += " -u"
                 exeCmd("ssh paul@%s python %s" % (name, cmd))
-                exeCmd("scp paul@%s:tartan-6-%s.exe %s/%s" % (bit, bd, bx))
+                exeCmd("scp paul@%s:tartan-6-%s.exe %s/%s" % (bit,bitw,bd,bx))
     else:
         for bit in bits:
             print("Packaging %s bit" % bit)
@@ -398,7 +406,7 @@ if windows:
             cmd = "%s cmd /c python %s/uty/mkwindows.py -a%s" % (cmd, bv, bit)
             if onefle:
                 cmd += " -o"
-            if upgpip:
+            if ugpip:
                 cmd += " -u"
             if tmpfle:
                 cmd += " -t%s" % tmpfle
@@ -407,7 +415,7 @@ if linux:
     cmd = "python %s/uty/mklinux.py" % bv
     if onefle:
         cmd += " -o"
-    if upgpip:
+    if ugpip:
         cmd += " -u"
     exeCmd(cmd)
 if publish:
@@ -429,7 +437,10 @@ if publish:
         else:
             addPage(doc, fle)
     doc.close()
-    exeCmd("rst2pdf %s/%s/doc/Manual.rst -o /tmp/Manual.pdf" % (bd, bv))
+    from TartanClasses import MakeManual
+    man = MakeManual(man, vwr="evince")
+    pdf = "/tmp/Manual.pdf"
+    man.fpdf.output(pdf)
     # Create changes rst
     rst = open("doc/Changes.txt", "w")
     chg = __import__("tarchg")
@@ -508,22 +519,28 @@ if publish:
         exeCmd("mkdir %s/TartanCD" % bd)
         if os.path.isdir("%s/tempcd" % bd):
             shutil.rmtree("%s/tempcd" % bd)
+        exeCmd("mkdir %s/tempcd" % bd)
         # Executables
-        exeCmd("mkdir -p %s/tempcd/Other" % bd)
-        exeCmd("cp -p %s/%s/Tartan* %s/tempcd/" % (bd, bx, bd))
-        exeCmd("cp -pr %s/%s/* %s/tempcd/Other/" % (bd, bx, bd))
-        exeCmd("rm %s/tempcd/Other/Tartan*" % bd)
-        exeCmd("rm %s/tempcd/Other/??????-[5,6]*.exe" % bd)
+        exeCmd("cp -p %s/%s/Tartan_%s.%s-*.exe %s/tempcd/" % (
+            bd,bx,cver[0],cver[1],bd))
+        # Icon
+        exeCmd("cp -p %s/%s/tartan.ico %s/tempcd/" % (bd, bv, bd))
+        # Autorun
         auto = open("%s/tempcd/AUTORUN.INF" % bd, "w")
         auto.write(r"""[autorun]
+    open=Tartan_%s.%s-64.exe
+    icon=tartan.ico,0
+    label=Tartan %s.%s
+    action=Install Tartan %s.%s
+    shell=install
     shell\install=&Install
     shell\install\command=Tartan_%s.%s-64.exe
-""" % (cver[0], cver[1]))
+""" % (cver[0],cver[1],cver[0],cver[1],cver[0],cver[1],cver[0],cver[1]))
         auto.close()
         exeCmd("todos -o %s/tempcd/AUTORUN.INF" % bd)
         exeCmd("chmod a+x %s/tempcd/AUTORUN.INF" % bd)
         # Add Documentation
-        exeCmd("cp /tmp/Manual.pdf %s/tempcd/Manual.pdf" % bd)
+        exeCmd("cp %s %s/tempcd/Manual.pdf" % (pdf, bd))
         # Make CD iso
         exeCmd("mkisofs -r -J -l -D -V 'Tartan Systems %s.%s' "\
             "-p 'Paul Malherbe paul@tartan.co.za' -copyright 'Paul "\

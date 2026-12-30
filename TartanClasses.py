@@ -26,7 +26,7 @@ COPYING
 # ========================================================
 # Standard Python modules
 # ========================================================
-import copy, csv, datetime, functools, glob, gzip, math, os, re, shutil
+import copy, csv, datetime, functools, glob, gzip, inspect, math, os, re, shutil
 import subprocess, sys, tarfile, tempfile, textwrap, threading, time
 # ========================================================
 # TARTAN Standard Functions and Variables e.g. showError
@@ -170,12 +170,14 @@ try:
                 self.pack(fill="x", side="bottom", padx=padx, pady=pady)
             self.rows = {}
 
-        def addButton(self, text, cmd, row=0, spn=1):
+        def addButton(self, text, cmd, row=0, spn=1, style=None):
             if row not in self.rows:
                 self.rows[row] = 0
             self.columnconfigure(self.rows[row], weight=1)
             text, pos = getUnderline(widget=self, text=text)
             but = MyButton(self, cmd=cmd, text=text, underline=pos)
+            if style:
+                but.configure(style=style)
             but.grid(column=self.rows[row], row=row, columnspan=spn,
                 sticky="ew", padx=0, pady=0)
             self.rows[row] += spn
@@ -250,6 +252,16 @@ try:
             return "break"
 
     class MyCharts(object):
+        """
+        Create charts using the following parameters:
+
+        ctyp    - L Line, B Bar, S Stacked Bar and P Pie
+        titl    - The title of the chart
+        xcol    - The X axis labels
+        data    - The readings
+        legnd   - The legends
+        flenam  - The file name to create
+        """
         def __init__(self, ctyp, titl, xcol, data, legnd, flenam):
             colors = [
                 ("Red", "black"),
@@ -300,7 +312,9 @@ try:
             if ctyp in ("L", "B", "S"):
                 lim = 12
                 tot = max_val - min_val
-                if (tot // 100) < lim:
+                if (tot // 10) < lim:
+                    self.skp = 10
+                elif (tot // 100) < lim:
                     self.skp = 100
                 elif (tot // 1000) < lim:
                     self.skp = 1000
@@ -436,7 +450,7 @@ try:
                 dat = lab[2:]
                 points = []
                 for i, val in enumerate(dat):
-                    x = m_l + (i * (chart_w / 11))
+                    x = m_l + (i * (chart_w / (len(self.xcol) - 1)))
                     y = y_sv0 - (val * y_scale)
                     points.append((x, y))
                 draw.line(points, fill=self.clrs[num][0], width=3)
@@ -447,7 +461,7 @@ try:
                 width=2)
             # Draw Labels
             for i, mth in enumerate(self.xcol):
-                x_pos = m_l + (i * (chart_w / 11))
+                x_pos = m_l + (i * (chart_w / (len(self.xcol) - 1)))
                 draw.text((x_pos, y_sv1 + 40), mth, fill="black",
                     font=nfont, anchor="mt")
             # Draw Legends at Bottom
@@ -861,7 +875,6 @@ try:
                 for bind in b.bind():
                     if "<Key-Alt_L>" in bind:
                         self.binds.append(bind)
-                #ecmd = lambda event, num=num: self.doNavigate(event, num)
                 b.bind("<Left>", functools.partial(self.doEcmd, num))
                 b.bind("<Right>", functools.partial(self.doEcmd, num))
                 if len(but) == 3:
@@ -895,7 +908,7 @@ try:
             if dflt and type(dflt) is MyButton:
                 dflt.focus_force()
             else:
-                self.msgwin.focus_set()
+                self.msgwin.focus_force()
             if self.parent:
                 self.msgwin.wait_window()
                 self.parent.update_idletasks()
@@ -908,7 +921,7 @@ try:
             event.widget.focus_set()
 
         def doLeave(self, event):
-            event.widget.focus_set()
+            self.msgwin.focus_force()
 
         def doChoice(self, answer=None):
             self.answer = answer
@@ -1109,7 +1122,7 @@ try:
                 ft = self.opts["mf"].rcdic["dft"]
                 fs = self.opts["mf"].rcdic["mfs"]
             else:
-                ft = "Helvetica"
+                ft = "Arial"
                 fs = 14
             twidth = ww + 1
             while twidth > ww:
@@ -1512,9 +1525,9 @@ class MainFrame(object):
             self.rcdic = loadRcFile()
         else:
             self.rcdic = rcdic
-        if self.rcdic == "error":
-            showError(None, "rcdic Error",
-                "There is a Problem Loading the tartanrc File")
+        if not type(self.rcdic) == dict:
+            showError(None, "Error",
+                "Error Loading Preferences File (%s)\n%s" % self.rcdic)
         else:
             self.mloop = 0
             self.dbm = None
@@ -1708,7 +1721,8 @@ class MainFrame(object):
     def startLoop(self, deicon=True):
         self.mloop += 1
         if self.mloop > 1:
-            print("Loop Error", self.mloop)
+            stk = inspect.stack()[1]
+            print("Loop Error", self.mloop, stk.function, stk.filename)
         if deicon and self.window.state() == "withdrawn":
             self.window.deiconify()
         self.window.mainloop()
@@ -2069,7 +2083,7 @@ class TartanMenu(object):
         else:
             self.image.config(bg=self.mf.rcdic["nbg"])
             self.image.create_text(int(iwth / 2), int(ihgt / 2) - 60,
-                text="Tartan Systems", font=("Helvetica", 60), fill="white")
+                text="Tartan Systems", font=("Arial", 60), fill="white")
         self.image.pack(fill="both", expand="yes", pady=1)
         self.mf.updateStatus("Select an Option from the Menu")
         self.menubar.focus_force()
@@ -2169,7 +2183,7 @@ class SplashScreen(object):
 
 
 Please enjoy yourself while you wait ..."""
-        self.label = MyLabel(self.frame, text=text, font=("Helvetica", 16),
+        self.label = MyLabel(self.frame, text=text, font=("Arial", 16),
             justify="center", padding=5)
         self.label.pack(fill="both", expand="yes")
         if self.scrn:
@@ -2221,8 +2235,9 @@ class Dbase(object):
             self.rcdic = loadRcFile()
         else:
             self.rcdic = rcdic
-        if self.rcdic == "error":
-            print("Invalid rcdic")
+        if not type(self.rcdic) == dict:
+            showError(None, "Error",
+                "Error Loading Preferences File\n%s" % str(self.rcdic))
             sys.exit()
         check = ["dbase", "dbname", "dbhost", "dbdir", "dbport",
             "dbuser", "dbpwd", "wrkdir"]
@@ -3220,6 +3235,7 @@ class CCD(object):
     RB = RadioButton Box
     RW = Raw Data, No formatting or checking
     SD = Signed Decimal (size includes sign and decimals)
+    Sd = Signed Decimal (size includes sign and decimals) Separate thousands ,
     SI = Signed Integer (size includes sign)
     SL = Signed Long Integer (size includes sign)
     Sd = Convert Integer to Signed Decimal (size includes sign and decimals)
@@ -3230,6 +3246,7 @@ class CCD(object):
     Tv = Text View - This is only used with TartanDialog for input purposes
     UA = Upper Case Alphanumeric (Must also have 'size' set)
     UD = Unsigned Decimal (size includes decimals)
+    Ud = Unsigned Decimal (size includes decimals) Separate thousands ,
     UI = Unsigned Integer
     UL = Unsigned Long Integer
     US = Unsigned Serial
@@ -4827,7 +4844,7 @@ Export - The report in the selected format will be opened
                 nxt = self.topf[pag][num + 1]
             self.drawTopFlds(frame, num, fld, nxt)
         if self.vport:
-            self.vport = MyLabel(frame, anchor="e", font=("Helvetica",
+            self.vport = MyLabel(frame, anchor="e", font=("Arial",
                 int(self.mf.rcdic["dfs"]) * 2), color=False, width=15,
                 relief="ridge")
             col, row = frame.grid_size()
@@ -7225,19 +7242,7 @@ class SelectChoice(object):
         self.fltr = fltr
         self.scrl = scrl
         self.styl = styl
-        if type(font) == str:
-            if font not in (
-                    "TkDefaultFont",
-                    "TkTextFont",
-                    "TkFixedFont",
-                    "TkMenuFont",
-                    "TkHeadingFont"):
-                font = "TkHeadingFont"
-            self.font = tkfont.Font(name=font, exists=1)
-        else:
-            self.font = tkfont.Font(font=tuple(font))
-        if self.font.cget("size") > 12:
-            self.font.configure(size=12)
+        self.font = font
         if colr is None:
             self.colr = []
         else:
@@ -7289,6 +7294,19 @@ class SelectChoice(object):
             self.bbox.destroy()
         self.mstFrame.columnconfigure(0, weight=1)
         self.mstFrame.rowconfigure(0, weight=1)
+        if type(self.font) == str:
+            if self.font not in (
+                    "TkDefaultFont",
+                    "TkTextFont",
+                    "TkFixedFont",
+                    "TkMenuFont",
+                    "TkHeadingFont"):
+                self.font = "TkHeadingFont"
+            self.font = tkfont.Font(name=self.font, exists=1)
+        else:
+            self.font = tkfont.Font(font=tuple(self.font))
+        if self.font.cget("size") > 12:
+            self.font.configure(size=12)
         chgt = self.font.metrics("linespace")
         if self.scrn:
             tlin = int((self.scrn.winfo_toplevel().winfo_height() / chgt) * .7)
@@ -7446,7 +7464,7 @@ class SelectChoice(object):
             # Create a search entry widget
             self.toSearch = tk.StringVar()
             self.entry = MyEntry(self.tree, textvariable=self.toSearch)
-            self.toSearch.trace_variable("w", self.doSearch)
+            self.toSearch.trace_add("write", self.doSearch)
             self.entry.bind("<Up>", self.anotherOne)
             self.entry.bind("<Down>", self.anotherOne)
             self.entry.bind("<Escape>", self.hideEntry)
@@ -7812,7 +7830,6 @@ class ScrollHtml(object):
             self.window = win.newwin
             if self.window.state() == "withdrawn":
                 self.window.deiconify()
-            self.window.grab_set()
             self.root = win.newfrm
         bbox = MyButtonBox(self.root)
         self.binds = []
@@ -7832,6 +7849,10 @@ class ScrollHtml(object):
             self.window.bind("<%s>" % key, self._scroll)
         self.frame.set_content(self.mess)
         self.frame.pack(fill="both", expand="yes")
+        if not self.scrn:
+            placeWindow(self.window, expose=True)
+            self.window.wait_visibility()
+            self.window.grab_set()
 
     def _scroll(self, event):
         if event.keysym == "Left":
@@ -8442,7 +8463,7 @@ class TartanConfig(object):
         if self.dbskp:
             self.df.loadEntry("T", 0, 0, data=self.rcfile)
             self.df.doKeyPressed("T", 0, 0, self.rcfile)
-            self.df.topEntry[0][0].bindtags(('',))
+            self.df.topEntry[0][0].bindtags(("",))
             self.dbase = self.rcdic["dbase"]
             self.df.disableTag(0)
             self.doEnd()
@@ -13850,9 +13871,9 @@ class PrintTabDraw(object):
                                 if tab == "0":
                                     tab = ""
                             self.fpdf.drawText(tab, x=x, y=yaxis, w=32.5,
-                                h=12, font=["Helvetica", "B", 24], align="C",
+                                h=12, font=["Arial", "B", 24], align="C",
                                 border="TLR")
-                            self.fpdf.setFont("Helvetica", "B", 10)
+                            self.fpdf.setFont("Arial", "B", 10)
                             if not greens[grn][rnk][side][pos]:
                                 nam = " \n "
                             else:
@@ -13866,7 +13887,7 @@ class PrintTabDraw(object):
                         if side == 0:
                             txt = "%s%s" % (grn, rnk)
                             self.fpdf.drawText(txt, x=x+32.5, y=yaxis,
-                                w=15, h=24, font=["Helvetica", "BI", 24],
+                                w=15, h=24, font=["Arial", "BI", 24],
                                 fill=1, border="TLB", ln=0)
         key = "%s_%s" % (self.conum, self.date)
         pdfnam = getModName(self.mf.rcdic["wrkdir"], "draw", key, ext="pdf")
@@ -13883,7 +13904,7 @@ class PrintTabDraw(object):
         if htyp == "C":
             self.fpdf.add_page(orientation="L")
             self.fpdf.doOrientation("set", "L")
-            self.fpdf.setFont("Helvetica", "B", 24)
+            self.fpdf.setFont("Arial", "B", 24)
             self.fpdf.drawText(txt, align="C")
             self.fpdf.drawText(" ")
             self.fpdf.drawText(" ")
@@ -13899,10 +13920,10 @@ class PrintTabDraw(object):
                     else:
                         ln = 0
                     self.fpdf.drawText(txt, w=32.5, h=10, align="C", fill=1,
-                        font=["Helvetica", "B", 24], border="TLRB", ln=ln)
+                        font=["Arial", "B", 24], border="TLRB", ln=ln)
                     if x == 0 and txt == "Lead":
                         self.fpdf.drawText("RK", w=15, h=10, align="C", fill=1,
-                            font=["Helvetica", "BI", 24], border="TLRB", ln=ln)
+                            font=["Arial", "BI", 24], border="TLRB", ln=ln)
             return
         self.fpdf.add_page()
         if htyp == "A":
@@ -14512,8 +14533,10 @@ class RepPrt(object):
             "conum": None,
             "fromad": None,
             "group": None,
-            "image": None,
+            "gtots": [],
             "heads": [],
+            "image": None,
+            "joins": [],
             "lines": None,
             "margin": 5,
             "name": "report",
@@ -14526,17 +14549,15 @@ class RepPrt(object):
             "refmt": True,
             "repeml": None,
             "repprt": None,
-            "gtots": [],
             "stots": [],
             "summ": True,
+            "sveprt": True,
             "tables": [],
             "tails": [],
             "trtp": None,
             "ttype": "T",
             "where": [],
-            "joins": [],
-            "sveprt": True,
-            "wrkdir": self.mf.rcdic["wrkdir"]}
+            "wrkdir": mf.rcdic["wrkdir"]}
         for nam in args:
             defaults[nam] = args[nam]
         for nam in defaults:
@@ -14630,6 +14651,7 @@ class RepPrt(object):
             recs = self.getData()
         else:
             recs = self.tables
+        self.ldes = 12
         if self.stots:
             # Sub total descriptions
             self.sdic = {}
@@ -14642,6 +14664,9 @@ class RepPrt(object):
                     else:
                         des = s[1]
                     self.sdic[s[0]][idx] = des
+                    chk = len(idx) + len(des) + 2
+                    if chk > self.ldes:
+                        self.ldes = chk
         if recs:
             self.formLayout()
             self.printReport(recs)
@@ -14707,16 +14732,15 @@ class RepPrt(object):
                 self.gp.append(nam)
 
     def formLayout(self):
-        fn = self.pr
         cf = ""
         hf = ""
         tf = ""
         hd = []
         sd = []
-        ds = 0
-        self.dend = False
+        self.tcol = None
         self.expforms = []
         self.expcolsh = [[]]
+        fn = copyList(self.pr)
         for x, nam in enumerate(fn):
             if self.trtp and nam == self.trtp[0]:
                 fsiz = 3
@@ -14742,7 +14766,7 @@ class RepPrt(object):
                 d = str(self.fd[nam][2])
                 if not d:
                     n = nam.split("_", 1)
-                    d = n[len(n)-1]
+                    d = n[len(n) - 1]
                 d = d[:fsiz]
                 if self.fd[nam][0] == "UI" or self.fd[nam][0] == "UD":
                     d = d.rjust(fsiz)
@@ -14752,26 +14776,16 @@ class RepPrt(object):
                 self.expcolsh[0].append((d,))
                 self.expforms.append((self.fd[nam][0], self.fd[nam][1]))
             if self.gtots:
-                cnt = 0
-                for c in range(0, len(self.gtots)):
-                    if nam == self.gtots[c]:
-                        sd.append(d)
-                        if ds == 0:
-                            if x == 0:
-                                # First field is a Total therefore the
-                                # Description 'Grand Total' must be
-                                # appended after the last field.
-                                self.dend = True
-                        else:
-                            tf = tf + "%-" + "%d" % (ds - 1) + "s "
-                            ds = 0
-                        tf = tf + "%-" + "%d" % fsiz + "s"
-                        if c != (len(self.gtots) - 1):
-                            tf = tf + " "
-                        cnt += 1
-                if not cnt:
+                if nam in self.gtots:
+                    sd.append(d)
+                    tf = tf + "%-" + "%d" % fsiz + "s"
+                    if nam != self.gtots[-1]:
+                        tf = tf + " "
+                else:
+                    tf = tf + "%-" + "%d" % fsiz + "s "
+                    if self.tcol is None and fsiz >= self.ldes:
+                        self.tcol = x
                     sd.append("")
-                    ds = ds + fsiz + 1
         self.h5hf = hf
         self.head4 = hf % tuple(hd)
         if sd:
@@ -14888,7 +14902,10 @@ class RepPrt(object):
         self.pglin = 999
         self.expdatas = []
         if self.repprt[2] != "export":
-            self.fpdf = MyFpdf(name=self.name, head=len(self.head4))
+            hd = len(self.head4)
+            if self.tcol is None:
+                hd += self.ldes
+            self.fpdf = MyFpdf(name=self.name, head=hd)
             for num, font in enumerate(self.fonts):
                 if not font:
                     self.fonts[num] = self.fpdf.font[1]
@@ -14902,6 +14919,8 @@ class RepPrt(object):
                     lpp = lpp + self.margin
                 if lpp <= self.fpdf.lpp:
                     self.fpdf.lpp = lpp
+            elif self.stots:
+                self.fpdf.lpp -= 2
         for x, rec in enumerate(recs):
             if self.pbar:
                 pb.displayProgress(x)
@@ -14914,11 +14933,11 @@ class RepPrt(object):
                     self.fpdf.drawText()
                     self.pglin += 1
                 continue
-            fn = self.l3
             num = 0
             fld = []
             cld = []
             ldic = {}
+            fn = copyList(self.l3)
             for nam in fn:
                 t = self.fd[nam][0]
                 if t == "TX" and self.repprt[2] != "export":
@@ -14983,6 +15002,8 @@ class RepPrt(object):
                     setattr(self, "%s_%s_stot" % (gt, idx), stot)
                     idx += 1
             if self.repprt[2] == "export":
+                if self.tcol is None:
+                    cld.append("")
                 self.expdatas.append(["BODY", cld])
             else:
                 self.fpdf.drawText(txt=self.h5hf % tuple(fld))
@@ -15004,6 +15025,8 @@ class RepPrt(object):
                 #            ctots.append(cnt)
                 #            break
                 #        cnt += 1
+                if self.tcol is None:
+                    self.expforms.append(("NA", self.ldes))
                 doWriteExport(rcdic=self.mf.rcdic, xtype=self.repprt[1],
                     name=self.expnam, heads=self.expheads, colsh=self.expcolsh,
                     forms=self.expforms, datas=self.expdatas, ctots=ctots)
@@ -15020,8 +15043,8 @@ class RepPrt(object):
                     doPrinter(mf=self.mf, conum=self.conum, pdfnam=self.pdfnam,
                         header=rpthd, fromad=self.fromad, repprt=self.repprt,
                         repeml=self.repeml)
-        except:
-            pass
+        except Exception as err:
+            print(err)
 
     def pageHeading(self, htype=None):
         if self.repprt[2] == "export":
@@ -15058,14 +15081,16 @@ class RepPrt(object):
         self.fpdf.setFont(style="B")
         if not htype:
             self.fpdf.drawText(txt=self.head4)
+            self.pglin += 1
         elif self.head5[:20] == " " * 20:
             head = "%s%s" % ("Totals Summary", self.head5[14:])
             self.fpdf.drawText(txt=head)
+            self.pglin += 1
         else:
             self.fpdf.drawText(txt="Totals Summary")
+            self.fpdf.drawText()
             self.fpdf.drawText(txt=self.head5)
-            self.pglin += 1
-        self.pglin += 1
+            self.pglin += 3
         self.fpdf.underLine(t="S")
         self.pglin += 1
         self.fpdf.setFont()
@@ -15121,42 +15146,34 @@ class RepPrt(object):
             clr = flg = "y"
         fld = []
         cld = []
-        seq = 0
-        for s, n in enumerate(self.pr):
-            cldf = False
-            for c in self.gtots:
-                if n == c:
-                    cldf = True
+        fn = copyList(self.pr)
+        for s, n in enumerate(fn):
+            if n in self.gtots:
+                if typ == "s":
+                    j = CCD(getattr(self, "%s_%s_stot" % (n, snum)),
+                        self.fd[n][0], float(self.fd[n][1]))
+                else:
+                    j = CCD(getattr(self, "%s_gtot" % n),
+                        self.fd[n][0], float(self.fd[n][1]))
+                if not j.err:
+                    fld.append(j.disp)
+                    cld.append(j.work)
+                    if j.work != 0:
+                        flg = "y"
+                else:
+                    fld.append("0.00")
+                    cld.append(0.00)
+                if clr == "y":
                     if typ == "s":
-                        j = CCD(getattr(self, "%s_%s_stot" % (n, snum)),
-                            self.fd[n][0], float(self.fd[n][1]))
+                        setattr(self, "%s_%s_stot" % (n, snum), 0)
                     else:
-                        j = CCD(getattr(self, "%s_gtot" % n),
-                            self.fd[n][0], float(self.fd[n][1]))
-                    if not j.err:
-                        fld.append(j.disp)
-                        cld.append(j.work)
-                        if j.work != 0:
-                            flg = "y"
-                    else:
-                        fld.append("0.00")
-                        cld.append(0.00)
-                    if clr == "y":
-                        if typ == "s":
-                            setattr(self, "%s_%s_stot" % (n, snum), 0)
-                        else:
-                            setattr(self, "%s_gtot" % n, 0)
-                    if c == self.gtots[-1]:
-                        seq = 0
-                    else:
-                        seq = s
-            if not cldf:
-                if seq:
-                    fld.append("")
+                        setattr(self, "%s_gtot" % n, 0)
+            else:
+                fld.append("")
                 cld.append("")
         if self.tf and flg == "y":
             # Only print Totals if there are some Non Zero Totals
-            if self.dend:
+            if self.tcol is None:
                 # Total description at end of line
                 if typ == "s":
                     ccc = self.cdic[self.stots[snum][0]]
@@ -15165,18 +15182,20 @@ class RepPrt(object):
                 else:
                     dsc = "Grand Total"
                 siz = len(dsc)
-                self.tf = self.tf + " %-" + "%d" % siz + "s"
-                fld.append(dsc)
-                cld.append(dsc)
+                tf = " %-" + "%d" % siz + "s"
+                if not self.tf.count(tf):
+                    self.tf += tf
+                fld.append(dsc.rstrip())
+                cld.append(dsc.rstrip())
             elif typ == "s":
                 ccc = self.cdic[self.stots[snum][0]]
                 det = CCD(sdet, ccc[0], ccc[1]).disp
                 dsc = self.sdic[self.stots[snum][0]][sdet] + " %s" % det
-                fld.insert(0, dsc)
-                cld[0] = dsc
+                fld[self.tcol] = dsc.rstrip()
+                cld[self.tcol] = dsc.rstrip()
             else:
-                fld.insert(0, "Grand Total")
-                cld[0] = "Grand Total"
+                fld[self.tcol] = "Grand Total"
+                cld[self.tcol] = "Grand Total"
             if typ == "s":
                 self.subsum.append(fld)
             else:
@@ -15348,11 +15367,11 @@ class TartanUser(object):
     """
     This class is used to add, delete and amend Tartan users
     """
-    def __init__(self, mf, usr, sys, mod):
+    def __init__(self, mf, usr, sys, mod, lvl):
         self.mf = mf
         self.user = usr
         self.syss = sys
-        self.mod = mod
+        self.levl = lvl
         if self.setVariables():
             self.doUser()
             self.mf.startLoop()
@@ -15471,6 +15490,8 @@ class TartanUser(object):
         if not usr:
             self.new_usr = "y"
             if self.unam == "admin":
+                if self.levl < 9:
+                    return "Invalid User"
                 self.fnam = "System Administrator"
                 self.df.loadEntry(frt, pag, p+1, data=self.fnam)
         else:
@@ -15482,6 +15503,8 @@ class TartanUser(object):
             self.acoy = usr[self.sql.ctlpwu_col.index("usr_acoy")]
             self.dcoy = usr[self.sql.ctlpwu_col.index("usr_dcoy")]
             self.lvl = usr[self.sql.ctlpwu_col.index("usr_lvl")]
+            if self.lvl > self.levl:
+                return "Invalid Level"
             self.df.loadEntry(frt, pag, p+1, data=self.fnam)
             self.df.loadEntry(frt, pag, p+2, data=self.emadd)
             self.df.loadEntry(frt, pag, p+3, data=self.celno)
@@ -15595,6 +15618,8 @@ class TartanUser(object):
             self.df.loadEntry(frt, pag, i, data="None")
 
     def doSecLvl(self, frt, pag, r, c, p, i, w):
+        if w > self.levl:
+            return "Invalid Level"
         self.lvl = w
 
     def doWriteUser(self):
@@ -17231,10 +17256,10 @@ class MyFpdf(fpdf.FPDF):
             new_y = YPos.NEXT
         if ctyp == "S":
             self.cell(w=w, h=h, text=txt, border=border, align=align,
-                new_x=new_x, new_y=new_y, fill=fill)
+                new_x=new_x, new_y=new_y, fill=fill, link=link)
         else:
             self.multi_cell(w, h, text=txt, border=border, align=align,
-                new_x=new_x, new_y=new_y, fill=fill)
+                new_x=new_x, new_y=new_y, fill=fill, link=link)
 
     def setFont(self, family="", style="", size=0, default=False):
         if not family:
@@ -17279,9 +17304,10 @@ class MyFpdf(fpdf.FPDF):
                     w = self.width
             if t == "D":
                 self.set_line_width(.5)
+            else:
+                self.set_line_width(.2)
             self.line(x + 1, y + int(h / 2), x + w, y + int(h / 2))
-            if t == "D":
-                self.set_line_width(0)
+            self.set_line_width(0)
             self.set_xy(x, y + h)
 
     def footer(self):
@@ -17289,9 +17315,9 @@ class MyFpdf(fpdf.FPDF):
             return
         self.set_y(-15)
         if self.font[1] > 8:
-            self.set_font("Helvetica", "I", 8)
+            self.set_font("Arial", "I", 8)
         else:
-            self.set_font("Helvetica", "I", self.font[1])
+            self.set_font("Arial", "I", self.font[1])
         if self.title:
             txt = "Tartan Systems (%s) %s" % (self.title, self.sysdt)
         else:
@@ -17944,7 +17970,7 @@ Paul Malherbe
 Phone:             27-28-3165036
 Mobile:            27-82-9005260
 """ % (ver, chr(169), time.localtime().tm_year)
-        label = MyText(self.about, font=("Helvetica", 14), width=65,
+        label = MyText(self.about, font=("Arial", 14), width=65,
             height=19, takefocus=False)
         label.insert("insert", info)
         label.insert("end", "Email:         ")
@@ -18147,7 +18173,7 @@ class SimpleDialog(object):
             wid.bind("<Escape>", functools.partial(self.goBack, num, col))
             wid.grid(row=num, column=1, sticky="w")
             self.ents[col[0]] = wid
-        txt = "Enter %s" % self.cols[0][1]
+        txt = "Enter %s" % self.cols[0][1].rstrip()
         if self.cols[0][3] == "TV":
             txt += " then <F9> to Accept or <Esc> to Exit"
         else:
@@ -18770,7 +18796,7 @@ class MakeManual(object):
                     self.fpdf.set_link(link, -1, -1)
                     conts.append((line.strip(), self.fpdf.page_no(), 1, link))
                     self.fpdf.drawText(line, font=self.fonts["head2"],
-                        align="L", link=link)
+                        align="L")
                     self.fpdf.drawText()
                     continue
                 if (num + 1) < len(lines) and lines[num + 1].count("...."):
@@ -18779,7 +18805,7 @@ class MakeManual(object):
                     self.fpdf.set_link(link, -1, -1)
                     conts.append((line.strip(), self.fpdf.page_no(), 2, link))
                     self.fpdf.drawText(line, font=self.fonts["head3"],
-                        align="L", link=link)
+                        align="L")
                     self.fpdf.drawText()
                     continue
                 if (num + 1) < len(lines) and lines[num + 1].count("++++"):
@@ -18788,7 +18814,7 @@ class MakeManual(object):
                     self.fpdf.set_link(link, -1, -1)
                     conts.append((line.strip(), self.fpdf.page_no(), 3, link))
                     self.fpdf.drawText(line, font=self.fonts["head4"],
-                        align="L", link=link)
+                        align="L")
                     self.fpdf.drawText()
                     continue
                 if (num + 1) < len(lines) and lines[num + 1].count("~~~~"):
@@ -18797,7 +18823,7 @@ class MakeManual(object):
                     self.fpdf.set_link(link, -1, -1)
                     conts.append((line.strip(), self.fpdf.page_no(), 4, link))
                     self.fpdf.drawText(line, font=self.fonts["head5"],
-                        align="L", link=link)
+                        align="L")
                     self.fpdf.drawText()
                     continue
                 if line.lstrip() and line.lstrip()[0] in ("+", ":"):
@@ -18821,7 +18847,7 @@ class MakeManual(object):
             if tcont and vwr:
                 # Table of Contents
                 self.fpdf.add_page()
-                self.fpdf.set_link(tcont[1], -1, -1)
+                self.fpdf.set_link(tcont[1], -1, self.fpdf.page_no())
                 self.fpdf.drawText(tcont[0], font=self.fonts["head1"],
                     align="C", link=tcont[1])
                 self.fpdf.drawText()
@@ -18841,14 +18867,14 @@ class MakeManual(object):
 
     def setVariables(self):
         self.fonts = {
-            "head1": ("Helvetica", "B", 18),
-            "head2": ("Helvetica", "B", 16),
-            "head3": ("Helvetica", "B", 14),
-            "head4": ("Helvetica", "B", 12),
-            "head5": ("Helvetica", "B", 10),
-            "bodyb": ("Helvetica", "B", 10),
-            "bodyi": ("Helvetica", "I", 10),
-            "bodyn": ("Helvetica", "", 10)}
+            "head1": ("Arial", "B", 18),
+            "head2": ("Arial", "B", 16),
+            "head3": ("Arial", "B", 14),
+            "head4": ("Arial", "B", 12),
+            "head5": ("Arial", "B", 10),
+            "bodyb": ("Arial", "B", 10),
+            "bodyi": ("Arial", "I", 10),
+            "bodyn": ("Arial", "", 10)}
         self.fpdf = MyFpdf(name="Manual", head=80, font=self.fonts["bodyn"],
             auto=True)
         return True
@@ -19084,7 +19110,7 @@ class ViewPDF(object):
                     break
         except:
             bf = bg
-        self.font = ["Helvetica", 12]
+        self.font = ["Arial", 12]
         style.configure("pdf.TFrame", font=self.font,
             background=bg, foreground=fg)
         style.configure("pdf.TLabel", font=self.font,
@@ -19474,10 +19500,12 @@ class ViewPDF(object):
         self.ltime = 0
         self.cv.delete("all")
         page = self.doc[self.pgno - 1]
-        # Extract url links from page
+        # Extract links from page
         self.links = {}
         for link in page.get_links():
-            if "uri" in link:
+            if link["kind"] == 1:
+                self.links[link["from"]] = link["page"]
+            else:
                 self.links[link["from"]] = link["uri"]
         if not self.maxi and self.links:
             self.win.bind("<Button-1>", self.showLinks)
@@ -19720,12 +19748,16 @@ class ViewPDF(object):
             y = (event.y + d) / self.zoom
             for lk in self.links:
                 if x >= lk.x0 and x <= lk.x1 and y >= lk.y0 and y <= lk.y1:
-                    try:
-                        import webbrowser
-                        webbrowser.open(self.links[lk], new=1)
-                    except:
-                        showError(self.win, "Browser Error",
-                            "Cannot Load Browser or URL")
+                    if type(self.links[lk]) == str:
+                        try:
+                            import webbrowser
+                            webbrowser.open(self.links[lk], new=1)
+                        except:
+                            showError(self.win, "Browser Error",
+                                "Cannot Load Browser or URL")
+                    else:
+                        self.pgno = self.links[lk] + 1
+                        self.showPage(pos="top")
 
     def changeCursor(self, event=None):
         d = self.cv.canvasy(0)
@@ -19736,6 +19768,7 @@ class ViewPDF(object):
                 self.win.config(cursor="arrow")
             elif x >= lk.x0 and x <= lk.x1 and y >= lk.y0 and y <= lk.y1:
                 self.win.config(cursor="hand2")
+                break
             else:
                 self.win.config(cursor="arrow")
 

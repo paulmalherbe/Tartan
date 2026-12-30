@@ -129,7 +129,7 @@ class bc2070(object):
         self.df.loadEntry(frt, pag, p + 1, data=com[0])
         if not self.code:
             bwltyp = [self.opts["conum"], 0, "KO", "K", 1, 0, 21,
-                "N", 0, "N", "", 0, 0, "N", "N", ""]
+                "N", 0, "N", "", 0, 0, "N", "N", "N", 0, ""]
         else:
             bwltyp = self.sql.getRec("bwltyp", where=[("bct_cono", "=",
                 self.opts["conum"]), ("bct_code", "=", com[1])], limit=1)
@@ -158,15 +158,18 @@ class bc2070(object):
         else:
             self.games = bwltyp[self.sql.bwltyp_col.index("bct_games")]
         self.ends = bwltyp[self.sql.bwltyp_col.index("bct_ends")]
+        self.pdiff = bwltyp[self.sql.bwltyp_col.index("bct_pdiff")]
+        self.ppoff = bwltyp[self.sql.bwltyp_col.index("bct_ppoff")]
+        self.pquan = bwltyp[self.sql.bwltyp_col.index("bct_pquan")]
         chk = self.sql.getRec("bwlgme", cols=["bcg_game",
             "sum(bcg_sfor)", "sum(bcg_sagt)", "sum(bcg_points)"],
             where=[("bcg_cono", "=", self.opts["conum"]), ("bcg_ccod", "=",
             self.ccod), ("bcg_aflag", "in", ("", "D"))],
             group="bcg_game", order="bcg_game")
         for game in chk:
-            self.gcod = game[0]
+            self.rcod = game[0]
             if not game[1] and not game[2] and not game[3]:
-                self.df.loadEntry(frt, pag, p + 2, data=self.gcod)
+                self.df.loadEntry(frt, pag, p + 2, data=self.rcod)
                 break
         self.df.loadEntry(frt, pag, p + 3, data=self.ends)
 
@@ -180,25 +183,8 @@ class bc2070(object):
         for ck in chk:
             if not ck[0] and not ck[1]:
                 return "Invalid Game Number, Not Yet Drawn"
-        self.gcod = w
-        pts = getPtsRec(self.sql, self.opts["conum"], self.ccod,
-            self.code, self.gcod)
-        if not pts:
-            showError(self.opts["mf"].window, "Error",
-                "Cannot Find Points Record (%s)" % self.code)
-            self.doQuit()
-        self.skins = pts[self.sql.bwlpts_col.index("bcp_skins")]
-        self.sends = pts[self.sql.bwlpts_col.index("bcp_sends")]
-        self.ponly = pts[self.sql.bwlpts_col.index("bcp_p_only")]
-        self.epts = pts[self.sql.bwlpts_col.index("bcp_e_points")]
-        self.spts = pts[self.sql.bwlpts_col.index("bcp_s_points")]
-        self.gpts = pts[self.sql.bwlpts_col.index("bcp_g_points")]
-        self.bpts = pts[self.sql.bwlpts_col.index("bcp_bonus")]
-        dif = pts[self.sql.bwlpts_col.index("bcp_win_by")]
-        self.win_by = [dif, dif * -1]
-        dif = pts[self.sql.bwlpts_col.index("bcp_lose_by")]
-        self.lose_by = [dif, dif * -1]
-        if self.gcod != self.games:
+        self.rcod = w
+        if self.rcod != self.games:
             col = [
                 "bcg_game",
                 "bcg_type",
@@ -208,7 +194,7 @@ class bc2070(object):
             whr = [
                 ("bcg_cono", "=", self.opts["conum"]),
                 ("bcg_ccod", "=", self.ccod),
-                ("bcg_game", ">", self.gcod)]
+                ("bcg_game", ">", self.rcod)]
             drwn = self.sql.getRec("bwlgme", cols=col, where=whr,
                 group="bcg_game, bcg_type", order="bcg_game")
             drawn = []
@@ -253,7 +239,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
                     return "rf"
                 col = ["bcg_date", "bcg_ocod", "bcg_rink"]
                 dat = [0, 0, ""]
-                if self.groups == "Y" and self.gcod == self.grgame:
+                if self.groups == "Y" and self.rcod == self.grgame:
                     col.append("bcg_group")
                     dat.append(0)
                 col.extend(["bcg_sfor", "bcg_sagt", "bcg_points",
@@ -273,7 +259,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
                 "bcg_cono = %s and bcg_ccod = %s and bcg_game = %s "\
                 "group by bcg_rink having sum(bcg_points) = 0 "\
                 "order by bcg_scod" % (self.opts["conum"], self.ccod,
-                self.gcod)
+                self.rcod)
             skps = self.sql.sqlRec(state)
             data = []
             for skp in skps:
@@ -289,26 +275,18 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
                 "retn":   "D"}
 
     def doEndsFin(self, frt, pag, r, c, p, i, w):
+        self.totend = w
         if w != self.ends:
-            skp = self.sql.getRec("bwlent", cols=["count(*)"],
-                where=[("bce_cono", "=", self.opts["conum"]),
-                ("bce_ccod", "=", self.ccod)], limit=1)[0]
-            chk = self.sql.getRec("bwlgme", cols=["sum(bcg_points)"],
+            skps = self.sql.getRec("bwlgme",
+                cols=["bcg_scod", "bcg_sfor", "bcg_sagt", "bcg_points"],
                 where=[("bcg_cono", "=", self.opts["conum"]),
-                ("bcg_ccod", "=", self.ccod), ("bcg_game", "=", self.gcod)],
-                limit=1)
-            tot = 0
-            if self.epts:
-                tot += (self.epts * self.ends)
-            if self.spts:
-                tot += self.spts * int(self.ends / self.sends)
-            if self.gpts:
-                tot += self.gpts
-            if self.bpts == "Y":
-                tot += 1
-            if self.skins == "Y" and self.gcod <= self.sends:
-                tot += self.ends * self.spts
-            if (tot * (skp // 2)) == chk[0]:
+                ("bcg_ccod", "=", self.ccod), ("bcg_game", "=", self.rcod)])
+            done = True
+            for skp in skps:
+                if not skp[1] and not skp[2] and not skp[3]:
+                    done = False
+                    break
+            if done:
                 return "All Results Already Captured"
             if not w:
                 but = (("Exit",1),("Skipped",2),("Abandoned",3))
@@ -320,7 +298,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
                     self.sql.updRec("bwlgme", cols=["bcg_aflag"], data=["S"],
                         where=[("bcg_cono", "=", self.opts["conum"]),
                         ("bcg_ccod", "=", self.ccod), ("bcg_game", "=",
-                        self.gcod)])
+                        self.rcod)])
                 elif ok == 3:
                     self.sql.updRec("bwlgme", cols=["bcg_ocod", "bcg_rink",
                         "bcg_sfor", "bcg_sagt", "bcg_points",
@@ -328,10 +306,9 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
                         "bcg_aflag"], data=[0, "", 0, 0, 0, 0, 0, 0, "A"],
                         where=[("bcg_cono", "=", self.opts["conum"]),
                         ("bcg_ccod", "=", self.ccod), ("bcg_game", "=",
-                        self.gcod)])
+                        self.rcod)])
                 self.opts["mf"].dbm.commitDbase()
                 return "xt"
-
             ok = askQuestion(self.opts["mf"].body, head="Shortened",
                 mess="Was This Game Shortened?", default="no")
             if ok == "no":
@@ -341,13 +318,6 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
                     mess="Must Bonus Points Still be Awarded?", default="no")
                 if ok == "no":
                     self.bpts = "N"
-        self.totpts = (w * self.epts) + self.gpts
-        if self.skins == "Y":
-            self.totpts = self.totpts + (int(w / self.sends) * self.spts)
-        if self.bpts == "Y":
-            self.maxpts = float(ASD(self.totpts) + ASD(1))
-        else:
-            self.maxpts = self.totpts
 
     def doSkpCod(self, frt, pag, r, c, p, i, w):
         if w == 999999 and self.cfmat == "T":
@@ -359,12 +329,44 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
             self.opts["mf"].dbm.commitDbase()
             return "xt"
         chk = self.sql.getRec(tables=["bwlgme", "bwltab"], cols=["btb_surname",
-            "btb_names", "bcg_ocod", "bcg_sfor", "bcg_sagt", "bcg_points"],
-            where=[("bcg_cono", "=", self.opts["conum"]), ("bcg_ccod", "=",
-            self.ccod), ("bcg_scod", "=", w), ("bcg_game", "=", self.gcod),
+            "btb_names", "bcg_ocod", "bcg_sfor", "bcg_sagt", "bcg_points",
+            "bcg_group", "bcg_seed"], where=[("bcg_cono", "=",
+            self.opts["conum"]), ("bcg_ccod", "=", self.ccod),
+            ("bcg_scod", "=", w), ("bcg_game", "=", self.rcod),
             ("btb_tab=bcg_scod",)], limit=1)
         if not chk:
             return "Invalid Skip Code"
+        # Get Points Record
+        if self.ppoff == "Y" and chk[7] and chk[7] <= (self.pquan // 2):
+            pts = self.sql.getRec("bwlpts", where=[("bcp_cono", "=",
+                self.opts["conum"]), ("bcp_code", "=", self.code),
+                ("bcp_ptyp", "=", "Z")], limit=1)
+        else:
+            pts = getPtsRec(self.sql, self.opts["conum"], self.ccod,
+                self.code, self.rcod, chk[6])
+        if not pts:
+            showError(self.opts["mf"].window, "Error",
+                "Cannot Find Points Record (%s)" % self.code)
+            self.doQuit()
+        self.skins = pts[self.sql.bwlpts_col.index("bcp_skins")]
+        self.sends = pts[self.sql.bwlpts_col.index("bcp_sends")]
+        self.ponly = pts[self.sql.bwlpts_col.index("bcp_p_only")]
+        self.epts = pts[self.sql.bwlpts_col.index("bcp_e_points")]
+        self.spts = pts[self.sql.bwlpts_col.index("bcp_s_points")]
+        self.gpts = pts[self.sql.bwlpts_col.index("bcp_g_points")]
+        self.bpts = pts[self.sql.bwlpts_col.index("bcp_bonus")]
+        dif = pts[self.sql.bwlpts_col.index("bcp_win_by")]
+        self.win_by = [dif, dif * -1]
+        dif = pts[self.sql.bwlpts_col.index("bcp_lose_by")]
+        self.lose_by = [dif, dif * -1]
+        # Get Totals
+        self.totpts = (self.totend * self.epts) + self.gpts
+        if self.skins == "Y":
+            self.totpts = self.totpts + (int(w / self.sends) * self.spts)
+        if self.bpts == "Y":
+            self.maxpts = float(ASD(self.totpts) + ASD(1))
+        else:
+            self.maxpts = self.totpts
         if chk[3] or chk[4] or chk[5]:
             mess = "This Card Has Already Been Entered, Re-Enter?"
             if self.ponly == "Y":
@@ -409,7 +411,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
                 cols=["btb_surname", "btb_names", "bcg_sfor",
                 "bcg_sagt", "bcg_points"], where=[("bcg_cono",
                 "=", self.opts["conum"]), ("bcg_ccod", "=", self.ccod),
-                ("bcg_scod", "=", self.opp), ("bcg_game", "=", self.gcod),
+                ("bcg_scod", "=", self.opp), ("bcg_game", "=", self.rcod),
                 ("btb_tab=bcg_scod",)], limit=1)
         if chk[1]:
             name = "%s, %s" % tuple(chk[:2])
@@ -431,7 +433,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
         recs = self.sql.getRec("bwlgme", cols=["bcg_scod", "bcg_ocod",
             "bcg_a_sfor", "bcg_a_sagt", "bcg_a_points"], where=[("bcg_cono",
             "=", self.opts["conum"]), ("bcg_ccod","=",self.ccod),
-            ("bcg_game", "=", self.gcod)])
+            ("bcg_game", "=", self.rcod)])
         done = []
         for rec in recs:
             if rec[0] in done:
@@ -484,7 +486,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
             whr = [
                 ("bcg_cono", "=", self.opts["conum"]),
                 ("bcg_ccod", "=", self.ccod),
-                ("bcg_game", "=", self.gcod),
+                ("bcg_game", "=", self.rcod),
                 ("bcg_scod", "=", rec[0])]
             dat = [efor, eagt, pfor]
             dat.append(float(ASD(rec[2]) + ASD(efor)))
@@ -494,7 +496,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
             whr = [
                 ("bcg_cono", "=", self.opts["conum"]),
                 ("bcg_ccod", "=", self.ccod),
-                ("bcg_game", "=", self.gcod),
+                ("bcg_game", "=", self.rcod),
                 ("bcg_scod", "=", rec[1])]
             dat = [eagt, efor, pagt]
             dat.append(float(ASD(rec[2]) + ASD(eagt)))
@@ -510,7 +512,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
                 self.df.loadEntry(frt, pag, p + 1, data=0)
                 return "sk1"
             if not self.s_for or (not self.totpts and self.bpts != "Y"):
-                self.p_for = w
+                self.p_for = 0
                 self.df.loadEntry(frt, pag, p + 1, data=0)
                 return "sk1"
         else:
@@ -520,7 +522,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
                 self.df.loadEntry(frt, pag, p + 1, data=0)
                 return "sk1"
             if not self.s_agt or (not self.totpts and self.bpts != "Y"):
-                self.p_agt = w
+                self.p_agt = 0
                 self.df.loadEntry(frt, pag, p + 1, data=0)
                 return "sk1"
             self.mpts = self.totpts
@@ -592,7 +594,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
             whr = [
                 ("bcg_cono", "=", self.opts["conum"]),
                 ("bcg_ccod", "=", self.ccod),
-                ("bcg_game", "=", self.gcod)]
+                ("bcg_game", "=", self.rcod)]
             w = whr[:]
             w.append(("bcg_scod", "=", self.skp))
             self.sql.updRec("bwlgme", cols=col, data=[self.s_for, self.s_agt,
@@ -625,14 +627,10 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
         whr = [
             ("bcg_cono", "=", self.opts["conum"]),
             ("bcg_ccod", "=", self.ccod),
-            ("bcg_game", "=", self.gcod)]
-        if self.ponly == "Y":
-            whr.append(("bcg_points", ">", 0))
-        else:
-            whr.append(("(", "bcg_sfor", ">", 0, "or",
-                "bcg_sagt", ">", 0, ")"))
-        recs = self.sql.getRec("bwlgme", cols=["bcg_scod", "bcg_ocod"],
-            where=whr, order="bcg_scod")
+            ("bcg_game", "=", self.rcod)]
+        recs = self.sql.getRec("bwlgme", cols=["bcg_scod", "bcg_ocod",
+            "bcg_group", "bcg_sfor", "bcg_sagt", "bcg_points"], where=whr,
+            order="bcg_scod")
         if not recs:
             return True
         self.df.clearFrame("C", 0)
@@ -642,6 +640,17 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
         for rec in recs:
             if rec[0] in skips:
                 continue
+            pts = getPtsRec(self.sql, self.opts["conum"], self.ccod,
+                self.code, self.rcod, rec[2])
+            if not pts:
+                showError(self.opts["mf"].window, "Error",
+                    "Cannot Find Points Record (%s)" % self.code)
+                self.doQuit()
+            ponly = pts[self.sql.bwlpts_col.index("bcp_p_only")]
+            if ponly == "Y" and not rec[5]:
+                continue
+            if ponly == "N" and not rec[3] and not rec[4]:
+                continue
             skips.extend(rec)
             col = [
                 "btb_surname", "btb_names",
@@ -649,7 +658,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
             skp = self.sql.getRec(tables=["bwlgme", "bwltab"],
                 cols=col, where=[("bcg_cono", "=", self.opts["conum"]),
                 ("bcg_ccod", "=", self.ccod), ("bcg_scod", "=", rec[0]),
-                ("bcg_game", "=", self.gcod), ("btb_tab=bcg_scod",)], limit=1)
+                ("bcg_game", "=", self.rcod), ("btb_tab=bcg_scod",)], limit=1)
             idx = seq * 8
             self.df.loadEntry("C", 0, idx, data=rec[0])
             if skp[1]:
@@ -657,7 +666,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
             else:
                 name = skp[0]
             self.df.loadEntry("C", 0, idx + 1, data=name)
-            if self.ponly == "N":
+            if ponly == "N":
                 self.df.loadEntry("C", 0, idx + 2, data=skp[2])
             self.df.loadEntry("C", 0, idx + 3, data=skp[4])
             if self.cfmat in ("D", "K"):
@@ -669,7 +678,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
                 opp = self.sql.getRec(tables=["bwlgme", "bwltab"],
                     cols=col, where=[("bcg_cono", "=", self.opts["conum"]),
                     ("bcg_ccod", "=", self.ccod), ("bcg_scod", "=", rec[1]),
-                    ("bcg_game", "=", self.gcod), ("btb_tab=bcg_scod",)],
+                    ("bcg_game", "=", self.rcod), ("btb_tab=bcg_scod",)],
                     limit=1)
             self.df.loadEntry("C", 0, idx + 4, data=rec[1])
             if opp[1]:
@@ -677,7 +686,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
             else:
                 name = opp[0]
             self.df.loadEntry("C", 0, idx + 5, data=name)
-            if self.ponly == "N":
+            if ponly == "N":
                 self.df.loadEntry("C", 0, idx + 6, data=opp[2])
             self.df.loadEntry("C", 0, idx + 7, data=opp[4])
             self.df.advanceLine(0)
@@ -687,29 +696,30 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
     def doExit(self):
         if self.df.frt == "C" and self.df.col != 1:
             msc = []
+            fnd = []
             chk = self.sql.getRec("bwlgme", where=[("bcg_cono", "=",
-                self.opts["conum"]), ("bcg_ccod", "=", self.ccod), ("bcg_game",
-                "=", self.gcod), ("bcg_aflag", "in", ("", "D"))])
+                self.opts["conum"]), ("bcg_ccod", "=", self.ccod),
+                ("bcg_game", "=", self.rcod), ("bcg_aflag", "in", ("", "D"))])
             for c in chk:
                 scod = c[self.sql.bwlgme_col.index("bcg_scod")]
                 ocod = c[self.sql.bwlgme_col.index("bcg_ocod")]
                 if scod > 900000 or ocod > 900000:
                     continue
-                if self.ponly == "Y":
-                    fors = c[self.sql.bwlgme_col.index("bcg_points")]
-                    agts = self.sql.getRec("bwlgme",
-                        cols=["bcg_points"], where=[("bcg_cono", "=",
-                        self.opts["conum"]), ("bcg_ccod", "=", self.ccod),
-                        ("bcg_game", "=", self.gcod), ("bcg_scod",
-                        "=", ocod)], limit=1)[0]
-                else:
-                    fors = c[self.sql.bwlgme_col.index("bcg_sfor")]
-                    agts = c[self.sql.bwlgme_col.index("bcg_sagt")]
-                if not fors and not agts:
+                if scod in fnd:
+                    continue
+                ptsf = c[self.sql.bwlgme_col.index("bcg_points")]
+                ptsa = self.sql.getRec("bwlgme", cols=["bcg_points"],
+                    where=[("bcg_cono", "=", self.opts["conum"]),
+                    ("bcg_ccod", "=", self.ccod), ("bcg_game", "=",
+                    self.rcod), ("bcg_scod", "=", ocod)], limit=1)[0]
+                fors = c[self.sql.bwlgme_col.index("bcg_sfor")]
+                agts = c[self.sql.bwlgme_col.index("bcg_sagt")]
+                if not ptsf and not ptsa and not fors and not agts:
                     if self.cfmat in ("D", "K"):
                         msc.append([scod, ocod])
                     else:
                         msc.append(c[self.sql.bwlgme_col.index("bcg_rink")])
+                fnd.extend([scod, ocod])
             if msc:
                 if self.cfmat in ("D", "K"):
                     showError(self.opts["mf"].body, "Error", "The Following "\
@@ -722,16 +732,16 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
                         "Rinks Still Need to be Captured.\n\n%s" % txt)
                     self.df.focusField(self.df.frt, self.df.pag, self.df.col)
                 return
-            if self.cfmat in ("D", "K") and self.gcod != self.games:
+            if self.cfmat in ("D", "K") and self.rcod != self.games:
                 # Delete Next Round's Records
                 whr = [
                     ("bcg_cono", "=", self.opts["conum"]),
                     ("bcg_ccod", "=", self.ccod)]
                 w = whr[:]
-                w.append(("bcg_game", ">", self.gcod))
+                w.append(("bcg_game", ">", self.rcod))
                 self.sql.delRec("bwlgme", where=w)
                 # Create Next Round's Records
-                whr.append(("bcg_game", "=", self.gcod))
+                whr.append(("bcg_game", "=", self.rcod))
                 odr = "bcg_group, bcg_pair, bcg_scod"
                 g = self.sql.bwlgme_col
                 for grp in range(1, 3):
@@ -770,7 +780,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
                         else:
                             pl2 = opp2
                         dat = [self.opts["conum"], self.ccod, pl1,
-                            self.gcod + 1, "D", 0, pl2, "", grp, 0,
+                            self.rcod + 1, "D", 0, pl2, "", grp, 0,
                             0, 0.0, 0, 0, 0.0, "", 0, pair]
                         self.sql.insRec("bwlgme", data=dat)
                     if len(recs) == 1:
@@ -784,7 +794,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
         whr = [
             ("bcg_cono", "=", self.opts["conum"]),
             ("bcg_ccod", "=", self.ccod),
-            ("bcg_game", "=", self.gcod),
+            ("bcg_game", "=", self.rcod),
             ("bcg_scod", "<", 900000),
             ("bcg_ocod", "<", 900000),
             ("bcg_sfor=0 and bcg_sagt=0",)]

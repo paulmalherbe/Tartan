@@ -137,8 +137,8 @@ class ms3040(object):
             ("chg_act", "UA", 1.0, "A"),
             ("chg_key", "NA", 30.0, "Record-Key"),
             ("chg_col", "NA", 20.0, "Column-Name"),
-            ("chg_old", "TX", 50.0, "Old-Details"),
-            ("chg_new", "TX", 50.0, "New-Details"),
+            ("chg_old", "TX", 30.0, "Old-Details"),
+            ("chg_new", "TX", 30.0, "New-Details"),
             ("chg_dte", "TS", 19.0, "Date-&-Time-Changed"),
             ("chg_usr", "NA", 20.0, "User-Login")]
         whr = [

@@ -117,7 +117,8 @@ if onefle:
 else:
     subprocess.call(["pyinstaller", "onedir.spec"], stdout=out, stderr=out)
 # Copy files to DPT
-shutil.copytree("thm", os.path.join(prgdir, "thm"))
+if os.path.exists("thm"):
+    shutil.copytree("thm", os.path.join(prgdir, "thm"))
 shutil.copy("tartan.ico", prgdir)
 if onefle:
     shutil.copy(os.path.join("dist", "ms0000"), prgdir)

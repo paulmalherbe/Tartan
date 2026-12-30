@@ -618,9 +618,6 @@ class gl4020(object):
                 b = copyList(self.trn[self.s_desc][self.mths + 1][0])
                 b[7] = float(ASD(b[7]) + ASD(self.o_cyr))
                 self.trn[self.s_desc][self.mths + 1][0] = b
-        elif not exists:
-            self.trn[self.s_desc][1][0] = [[]]
-            self.trn[self.s_desc][self.mths + 1][0] = [[]]
         curdt = self.s_per
         for mth in range(1, self.mths + 1):
             lyr, cyr, bud, trn = self.getMbal(curdt)
@@ -649,6 +646,8 @@ class gl4020(object):
             curdt = (y * 100) + m
             if mth not in self.trn[self.s_desc]:
                 self.trn[self.s_desc][mth] = []
+            if (self.mths + 1) not in self.trn[self.s_desc]:
+                self.trn[self.s_desc][self.mths + 1] = []
             if trn:
                 self.trn[self.s_desc][mth].extend(trn)
                 self.trn[self.s_desc][self.mths + 1].extend(trn)
@@ -840,12 +839,12 @@ class gl4020(object):
                 m = 1
         cols[0].append(("Year-Total", 3))
         for _ in range(0, self.mths + 1):
-            cols[1].append(("%9s " % "Actual", ("SI", 11)))
+            cols[1].append(("%12s " % "Actual", ("SI", 13)))
             if self.repvar == "B":
-                cols[1].append(("%9s " % "Budget", ("SI", 11)))
+                cols[1].append(("%12s " % "Budget", ("SI", 13)))
             else:
-                cols[1].append(("%9s " % "Last-Year", ("SI", 11)))
-            cols[1].append(("%9s " % "Variance", ("SI", 11)))
+                cols[1].append(("%12s " % "Last-Year", ("SI", 13)))
+            cols[1].append(("%12s " % "Variance", ("SI", 13)))
         self.data = []
         self.count = 0
         for fld in self.allFields:
@@ -943,7 +942,7 @@ class gl4020(object):
             ("glt_batch", "", 0, "Batch"),
             ("glt_tramt", "", 0, "       Debit"),
             ("glt_tramt", "", 0, "      Credit"),
-            ("balance", "SD", 13.2, "     Balance"),
+            ("balance", "SD", 15.2, "     Balance"),
             ("glt_desc", "", 30, "Remarks"))
         data = []
         acctot = 0

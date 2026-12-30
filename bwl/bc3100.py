@@ -27,7 +27,7 @@ COPYING
 import time
 from TartanClasses import ASD, CCD, GetCtl, MyFpdf, TartanDialog, Sql
 from tartanFunctions import askQuestion, callModule, copyList, doPrinter
-from tartanFunctions import getModName, getNextCode, getPtsRec, showError
+from tartanFunctions import getModName, getNextCode
 
 class bc3100(object):
     def __init__(self, **opts):
@@ -118,6 +118,9 @@ class bc3100(object):
             return "sk6"
         self.posgrp = ctyp[self.sql.bwltyp_col.index("bct_groups")]
         self.grgame = ctyp[self.sql.bwltyp_col.index("bct_grgame")]
+        self.drawn = ctyp[self.sql.bwltyp_col.index("bct_drawn")]
+        self.ppoff = ctyp[self.sql.bwltyp_col.index("bct_ppoff")]
+        self.pquan = ctyp[self.sql.bwltyp_col.index("bct_pquan")]
         ents = self.sql.getRec("bwlent", cols=["bce_scod, bce_tcod"],
             where=[("bce_cono", "=", self.opts["conum"]),
             ("bce_ccod", "=", self.ccod)])
@@ -170,35 +173,37 @@ class bc3100(object):
             "=", game), ("bcg_aflag", "in", ("", "D"))])
         if not chk:
             return "Invalid Game Number"
-        pts = getPtsRec(self.sql, self.opts["conum"], self.ccod,
-            self.ctyp, game)
-        if not pts:
-            showError(self.opts["mf"].window, "Error",
-                "Cannot Find Points Record (%s)" % self.ctyp)
-            self.doExit()
-        self.ponly = pts[self.sql.bwlpts_col.index("bcp_p_only")]
         non = []
         for ck in chk:
             scod = ck[self.sql.bwlgme_col.index("bcg_scod")]
             ocod = ck[self.sql.bwlgme_col.index("bcg_ocod")]
             if scod > 900000 or ocod > 900000:
                 continue
-            if self.ponly == "Y":
-                fors = ck[self.sql.bwlgme_col.index("bcg_points")]
-                agts = self.sql.getRec("bwlgme",
-                    cols=["bcg_points"], where=[("bcg_cono", "=",
-                    self.opts["conum"]), ("bcg_ccod", "=", self.ccod),
-                    ("bcg_game", "=", game), ("bcg_scod", "=", ocod)],
-                    limit=1)[0]
-            else:
-                fors = ck[self.sql.bwlgme_col.index("bcg_sfor")]
-                agts = ck[self.sql.bwlgme_col.index("bcg_sagt")]
-            if not fors and not agts:
+            fpts = ck[self.sql.bwlgme_col.index("bcg_points")]
+            apts = self.sql.getRec("bwlgme", cols=["bcg_points"],
+                where=[("bcg_cono", "=", self.opts["conum"]),
+                ("bcg_ccod", "=", self.ccod), ("bcg_game", "=", game),
+                ("bcg_scod", "=", ocod)], limit=1)[0]
+            fors = ck[self.sql.bwlgme_col.index("bcg_sfor")]
+            agts = ck[self.sql.bwlgme_col.index("bcg_sagt")]
+            if not fpts and not apts and not fors and not agts:
                 if scod not in non:
                     non.append(scod)
         if non:
             return "%s Result(s) Not Yet Entered" % int(len(non) / 2)
         self.pgame = w
+        if self.pgame != self.games:
+            self.ppoff = "N"
+            self.pquan = 0
+        elif self.ppoff == "Y":
+            pprec = self.sql.getRec("bwlpts", where=[("bcp_cono", "=",
+                self.opts["conum"]), ("bcp_code", "=", self.ctyp),
+                ("bcp_ptyp", "=", "Z")], limit=1)
+            self.totpts = pprec[self.sql.bwlpts_col.index("bcp_e_points")]
+            self.totpts += pprec[self.sql.bwlpts_col.index("bcp_s_points")]
+            self.totpts += pprec[self.sql.bwlpts_col.index("bcp_g_points")]
+            if pprec[self.sql.bwlpts_col.index("bcp_g_points")] == "Y":
+                self.totpts += 1
         if self.pgame == 1:
             self.gamrep = "N"
             self.df.loadEntry(frt, pag, p+1, data=self.gamrep)
@@ -441,12 +446,7 @@ class bc3100(object):
                 return self.getSkip(skip[0], skip[2])
             else:
                 return self.getSkip(skip[1], skip[2])
-        col = [
-            "bcg_scod",
-            "bcg_ocod",
-            "bcg_sfor",
-            "bcg_sagt",
-            "bcg_seed"]
+        col = ["bcg_scod", "bcg_ocod", "bcg_sfor", "bcg_sagt", "bcg_seed"]
         whr = [
             ("bcg_cono", "=", self.opts["conum"]),
             ("bcg_ccod", "=", self.ccod),
@@ -528,7 +528,7 @@ class bc3100(object):
             self.where = [
                 ("bcg_cono", "=", self.opts["conum"]),
                 ("bcg_ccod", "=", self.ccod),
-                ("bcg_game", "<=", self.pgame),
+                ["bcg_game", "<=", self.pgame],
                 ("btb_cono=bcg_cono",),
                 ("btb_tab=bcg_scod",)]
             for grp in range(self.gqty):
@@ -536,19 +536,26 @@ class bc3100(object):
                     gcod = grp + 1
                 else:
                     gcod = grp
-                whr = copyList(self.where)
-                whr.append(("bcg_group", "=", gcod))
-                col = [
-                    "bcg_scod", "btb_surname", "btb_names",
-                    "sum(bcg_a_sfor) as sfor",
-                    "sum(bcg_a_sagt) as sagt",
-                    "sum(bcg_a_sfor - bcg_a_sagt) as agg",
-                    "sum(bcg_a_points) as pts"]
-                recs = self.sql.getRec(tables=["bwlgme", "bwltab"], cols=col,
-                    where=whr, group="bcg_scod, btb_surname, btb_names",
-                    order="pts desc, agg desc, sagt asc")
-                if not recs:
-                    continue
+                if self.ppoff == "Y" and not self.totpts:
+                    recs = copyList(self.recs)
+                else:
+                    whr = copyList(self.where)
+                    whr.append(("bcg_group", "=", gcod))
+                    col = [
+                        "bcg_scod", "btb_surname", "btb_names",
+                        "sum(bcg_a_sfor) as sfor",
+                        "sum(bcg_a_sagt) as sagt",
+                        "sum(bcg_a_sfor - bcg_a_sagt) as agg",
+                        "sum(bcg_a_points) as pts"]
+                    ggg = "bcg_scod, btb_surname, btb_names"
+                    if self.pgame == self.games:
+                        odr = "bcg_seed, pts desc, agg desc, sagt asc"
+                    else:
+                        odr = "pts desc, agg desc, sagt asc"
+                    recs = self.sql.getRec(tables=["bwlgme", "bwltab"],
+                        cols=col, where=whr, group=ggg, order=odr)
+                    if not recs:
+                        continue
                 self.wins[gcod] = []
                 for x in range(self.grps[gcod][1]):
                     self.allp.append(recs[x][0])
@@ -613,10 +620,18 @@ class bc3100(object):
                 "sum(bcg_sagt) as sagt",
                 "sum(bcg_sfor - bcg_sagt) as agg",
                 "sum(bcg_points) as pts"])
+            ggg = "btb_tab, btb_surname, btb_names"
+            if self.pgame == self.games:
+                odr = "bcg_seed, pts desc, agg desc, sagt asc"
+            else:
+                odr = "pts desc, agg desc, sagt asc"
+            grec = self.sql.getRec(tables=["bwlgme", "bwltab"], cols=col,
+                where=whr, group=ggg, order=odr)
+            self.recs = copyList(grec)
         else:
             whr.extend([
                 ("bcg_scod", "in", self.grps[grp][0]),
-                ("bcg_game", "<=", self.pgame)])
+                ["bcg_game", "<=", self.pgame]])
             if self.pgame <= self.grgame:
                 col.extend([
                     "sum(bcg_sfor) as sfor",
@@ -624,19 +639,44 @@ class bc3100(object):
                     "sum(bcg_sfor - bcg_sagt) as agg",
                     "sum(bcg_points) as pts"])
             else:
+                if self.ppoff == "Y" and not self.totpts:
+                    ccc = copyList(col)
+                    ccc.extend([
+                        "sum(bcg_sfor) as sfor",
+                        "sum(bcg_sagt) as sagt",
+                        "sum(bcg_sfor - bcg_sagt) as agg",
+                        "sum(bcg_points) as pts"])
+                    www = copyList(whr)
+                    www[4][1] = "="
+                    ggg = "btb_tab, btb_surname, btb_names"
+                    if self.pgame == self.games:
+                        odr = "bcg_seed, pts desc, agg desc, sagt asc"
+                    else:
+                        odr = "pts desc, agg desc, sagt asc"
+                    grec = self.sql.getRec(tables=["bwlgme", "bwltab"],
+                        cols=ccc, where=www, group=ggg, order=odr)
                 col.extend([
                     "sum(bcg_a_sfor) as sfor",
                     "sum(bcg_a_sagt) as sagt",
                     "sum(bcg_a_sfor - bcg_a_sagt) as agg",
                     "sum(bcg_a_points) as pts"])
-        recs = self.sql.getRec(tables=["bwlgme", "bwltab"], cols=col,
-            where=whr, group="btb_tab, btb_surname, btb_names",
-            order="pts desc, agg desc, sagt asc")
-        if not recs:
+            ggg = "btb_tab, btb_surname, btb_names"
+            if self.pgame == self.games:
+                odr = "bcg_seed, pts desc, agg desc, sagt asc"
+            else:
+                odr = "pts desc, agg desc, sagt asc"
+            mrec = self.sql.getRec(tables=["bwlgme", "bwltab"], cols=col,
+                where=whr, group=ggg, order=odr)
+            if self.ppoff == "Y" and not self.totpts:
+                self.recs = grec[:self.pquan]
+                self.recs.extend(mrec[self.pquan:])
+            else:
+                self.recs = copyList(mrec)
+        if not self.recs:
             return
         pgno = 1
         self.groupHeading(rtyp, grp)
-        for num, (scod,snam,fnam,sfor,sagt,agg,pts) in enumerate(recs):
+        for num, (scod,snam,fnam,sfor,sagt,agg,pts) in enumerate(self.recs):
             if pgno == 1 and num > 41:
                 pgno = 2
                 self.pageHeading()
@@ -712,14 +752,17 @@ class bc3100(object):
                 "bcg_points as pts"]
             whr = copyList(self.where)
             whr.append(("bcg_game", "=", gme))
-            grp = "bcg_scod, btb_surname, btb_names"
-            odr = "pts desc, agg desc, sagt asc"
+            ggg = "bcg_scod, btb_surname, btb_names"
+            if self.pgame == self.games:
+                odr = "bcg_seed, pts desc, agg desc, sagt asc"
+            else:
+                odr = "pts desc, agg desc, sagt asc"
             if self.sesg == "Y" and gme > self.grgame:
                 col.append("bcg_group")
-                grp = "bcg_group, %s" % grp
+                ggg = "bcg_group, %s" % ggg
                 odr = "bcg_group, %s" % odr
             recs = self.sql.getRec(tables=["bwlgme", "bwltab"],
-                cols=col, where=whr, group=grp, order=odr)
+                cols=col, where=whr, group=ggg, order=odr)
             done = None
             for rec in recs:
                 ign = False
@@ -727,10 +770,10 @@ class bc3100(object):
                     gpc = 0
                 else:
                     gpc = rec[7]
-                if self.ponly == "Y" and not rec[6]:
-                    break
-                if self.ponly == "N" and (not rec[3] and not rec[4]):
-                    break
+                #if self.ponly == "Y" and not rec[6]:
+                #    break
+                #if self.ponly == "N" and (not rec[3] and not rec[4]):
+                #    break
                 for grp in range(self.gqty):
                     if rec[0] in self.allp:
                         ign = True
@@ -869,7 +912,6 @@ class bc3100(object):
 
     def pageHeading(self, htyp=None):
         self.fpdf.add_page()
-        #head = "%s - %s" % (self.opts["conam"], self.cdes)
         self.fpdf.drawText(self.cdes, font=["courier", "B", 18], align="C")
         if htyp == "S":
             self.fpdf.drawText()
@@ -1065,7 +1107,7 @@ class bc3100(object):
             self.sql.insRec("bwltyp", data=[self.opts["conum"], tcod,
                 "Knockout", "K", 1, 0, 21, "N", 0, "N", "", 0, 0, "N", "N"])
             self.sql.insRec("bwlpts", data=[self.opts["conum"], tcod,
-                "N", 0, "N", 0, "N", 0, 0, 0, "N", 0, 0])
+                "N", 0, 0, "N", 0, "N", 0, 0, 0, "N", 0, 0, "T"])
         else:
             tcod = tcod[1]
         self.sql.updRec("bwlcmp", cols=["bcm_poff"], data=[ccod],

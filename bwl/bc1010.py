@@ -451,7 +451,7 @@ class bc1010(object):
             return
         titl = "Enter Member's Tab Number"
         ent = SimpleDialog(parent=self.df.window, title=titl,
-            cols=(("a", "Tab Number          ", 6, "UI", "Tab"),))
+            cols=(("a", "Tab Number                 ", 6, "UI", "Tab"),))
         ent.sframe.wait_window()
         try:
             self.merge = False

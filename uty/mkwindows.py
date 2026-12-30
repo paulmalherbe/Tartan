@@ -28,31 +28,24 @@ def doUpgrade():
         if len(mod) == 4 and mod[3] != "win32":
             continue
         mods.append(mod[1])
-    cmd = "python -m pip -q install %s --user --upgrade"
+    cmd = "python -m pip -q install %s --user --upgrade --no-warn-script-location"
     for mod in mods:
         try:
-            exe = cmd % mod
-            subprocess.run(exe.split(), check=True)
-            if mod == "psycopg":
-                exe = cmd % "psycopg-binary"
-                try:
-                    subprocess.run(exe.split(), check=True,
-                        stderr=subprocess.DEVNULL)
-                except Exception as err:
-                    raise Exception(err)
-            print("Upgraded", mod)
-        except Exception as err:
-            if mod == "psycopg":
-                os.system("python -m pip -q uninstall %s -y" % mod)
-                try:
-                    mod = "psycopg2-binary==2.9.9"
-                    exe = cmd % mod
-                    subprocess.run(exe.split(), check=True)
-                    print("Upgraded %s" % mod)
-                except Exception as err:
-                    print("ERR", err)
+            if mod == "pymupdf":
+                if PFX in ("7", "8", "32"):
+                    exe = cmd % "pymupdf<2.0"
+                else:
+                    exe = cmd % "pymupdf"
+            elif mod == "psycopg":
+                if PFX in ("7", "8", "32"):
+                    exe = cmd % "psycopg2-binary==2.9.9"
+                else:
+                    exe = cmd % "psycopg[binary]"
             else:
-                print("ERR", err)
+                exe = cmd % mod
+            subprocess.run(exe.split(), check=True)
+        except Exception as err:
+            print("ERR", mod, "\n", err)
 
 HOM = str(pathlib.Path.home())
 if "WINEPREFIX" in os.environ:
@@ -157,7 +150,8 @@ subprocess.call(cmd, stdout=out, stderr=out)
 # Copy files to DPT
 shutil.copytree("doc", os.path.join(DPT, "doc"))
 shutil.copytree("snd", os.path.join(DPT, "snd"))
-shutil.copytree("thm", os.path.join(DPT, "thm"))
+if os.path.exists("thm"):
+    shutil.copytree("thm", os.path.join(DPT, "thm"))
 shutil.copy("tartan.ico", DPT)
 if onefle:
     shutil.copy(os.path.join("dist", "ms0000.exe"), DPT)

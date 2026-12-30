@@ -1,4 +1,27 @@
-changes = """ver_6.27 2026-05-20
+changes = """ver_6.28 2026-12-30
+===================
+
+ 1) Modified General Ledger, File Maintenance - Report Generator
+ 2) Modified General Ledger, Data Capture - Sales
+ 3) Modified General Ledger, Reporting - Account Statements
+ 4) Modified General Ledger, Reporting - Trial Balance
+ 5) Modified General Ledger, Reporting - Financial Statements
+ 6) Modified General Ledger, Reporting - Imported Bank Statements
+ 7) Modified General Ledger, Interrogation - Interrogation (Normal)
+ 8) Modified General Ledger, Interrogation - Interrogation (Financials)
+ 9) Modified Master Control, Reporting - Changes Log Report
+10) Modified Sectional Competitions - Competiton Draw
+11) Modified Bowling Clubs, Tabs - Tabs Maintenance
+12) Modified Bowling Clubs, Competitions
+13) Updated all python modules to latest SECURITY updates.
+14) Other minor changes, fixes and enhancements.
+    
+NB:
+--
+You can only upgrade to this version if your current version is 5.5 or later.
+If you have an older version than 5.5 please contact me for assistance.
+
+ver_6.27 2026-05-20
 ===================
 
  1) Modified Creditors Ledger, Reporting - Purchases History
@@ -41,7 +64,7 @@ NB:
 You can only upgrade to this version if your current version is 5.5 or later.
 If you have an older version than 5.5 please contact me for assistance.
 
-ver_6.26 2026-04-09
+ver_6.26 2026-04-12
 ===================
 
  1) Modified Creditors Ledger - Interrogation

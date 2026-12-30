@@ -253,6 +253,10 @@ class gl3030(object):
                     if bf.work:
                         self.fpdf.drawText("%32s %-30s %27s %15s" % ("",
                             "Brought Forward", "", bf.disp))
+                if not dbt.work:
+                    dbt.disp = " " * len(dbt.disp)
+                if not crt.work:
+                    crt.disp = " " * len(crt.disp)
                 acctot = float(ASD(acctot) + ASD(amt.work))
                 w1 = CCD(acctot, "SD", 15.2)
                 self.fpdf.drawText("%-10s %-9s %-3s %-7s %-30s %13s %13s %15s"\

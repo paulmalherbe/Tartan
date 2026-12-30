@@ -870,10 +870,8 @@ class gl2030(object):
                 ("grt_memo", "=", memo.work),
                 ("grt_payee", "=", payee.work),
                 ("grt_amount", "=", amount.work)]
-            if not autoref:
-                whr.append(("grt_refno", "=", refno.work))
             acc = self.sql.getRec("genrct", where=whr)
-            if acc and autoref:
+            if acc:
                 ok = askQuestion(self.opts["mf"].body, head="Import Error",
                     mess="This record seems to be duplicated,\n"\
                         "  Date:      %s\n"\
@@ -883,8 +881,6 @@ class gl2030(object):
                         (date.disp, payee.disp, amount.disp), default="no")
                 if ok == "no":
                     continue
-            elif acc:
-                continue
             data = [self.opts["conum"], self.bh.acc, date.work, memo.work,
                 refno.work, payee.work, amount.work, "N", 0]
             self.sql.insRec("genrct", data=data)

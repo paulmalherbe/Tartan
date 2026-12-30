@@ -65,7 +65,7 @@ if "TARVER" in os.environ:
     temp = tuple(os.environ["TARVER"].split("."))
     VERSION = (int(temp[0]), int(temp[1].rstrip()))
 else:
-    VERSION = (6, 27)
+    VERSION = (6, 28)
     os.environ["TARVER"] = "%s.%s" % VERSION
 
 class ms0000(object):
@@ -119,7 +119,7 @@ class ms0000(object):
                     print("Invalid Option, Code is Frozen")
                     self.doExit(dbm=False)
                 self.imods = True
-            elif o in ("-n", "--noprint"):
+            elif o in ("-n", "--nomail"):
                 os.environ["NOMAIL"] = "Y"
             elif o in ("-o", "--output"):
                 self.output = True
@@ -138,7 +138,7 @@ class ms0000(object):
                     print("Invalid value for -t")
                     self.doExit(dbm=False)
             elif o in ("-u", "--user"):
-                user = v.split(":")
+                user = v.split(":", 1)
                 self.user["name"] = user[0]
                 if len(user) == 2:
                     self.user["pwd"] = user[1]
@@ -154,6 +154,8 @@ class ms0000(object):
                 if FITZ:
                     ViewPDF(pdfnam=v)
                 sys.exit()
+        if __file__.lower().endswith(".exe"):
+            self.output = not self.output
         if self.output:
             # Redirect stdout
             for pid in range(1000):
@@ -204,7 +206,8 @@ Options:
             if frozen:
                 sys.path.append(getPrgPath()[1])
             try:
-                exec("import %s" % self.script)
+                import importlib
+                importlib.import_module(self.script)
             except Exception as err:
                 print(err)
             self.doExit(dbm=False)
@@ -236,11 +239,26 @@ Options:
                         continue
                     print("Installing/Upgrading", mod[1])
                     try:
-                        if mod[1] == "psycopg" and sys.platform == "win32":
-                            try:
-                                chke(cmd + [mod[1] + "-binary"])
-                            except:
-                                chke(cmd + [mod[1] + "2-binary"])
+                        if mod[1] == "pymupdf":
+                            if sys.platform == "win32":
+                                ver = sys.getwindowsversion()
+                                if ver.major == 6 and ver.minor == 1:
+                                    # Windows 7
+                                    chke(cmd + ["pymupdf<2.0"])
+                                else:
+                                    chke(cmd + ["%s-lite" % mod[1]])
+                            else:
+                                chke(cmd + ["%s-lite" % mod[1]])
+                        elif mod[1] == "psycopg":
+                            if sys.platform == "win32":
+                                ver = sys.getwindowsversion()
+                                if ver.major == 10:
+                                    # Windows 10 or 11
+                                    chke(cmd + [mod[1] + "[binary]"])
+                                else:
+                                    chke(cmd + [mod[1] + "2-binary==2.9.9"])
+                            else:
+                                chke(cmd + [mod[1] + "[binary]"])
                         else:
                             chke(cmd + [mod[1]])
                     except:
@@ -328,7 +346,8 @@ Options:
         while not self.rcdic:
             self.rcdic = loadRcFile(self.rcfile, default=True)
             if not type(self.rcdic) == dict:
-                showError(None, "Error", "Invalid Preferences File (%s)\n\n%s"
+                showError(None, "Error",
+                    "Error Loading Preferences File (%s)\n\n%s"
                     % (self.rcfile, self.rcdic))
                 self.doExit(dbm=False)
             elif not os.path.isfile(self.rcdic["name"]):
@@ -928,6 +947,8 @@ System --> Change Password""")
                         popt["conum"] = self.conum
                         popt["conam"] = self.conam
                         text = "%-s for %s (%s)" % (tit, self.conam, prg)
+                elif prg == "gm1010":
+                    text = "%-s (%s)" % (tit, prg)
                 else:
                     text = "%-s for All Companies (%s)" % (tit, prg)
             if not error:
@@ -1129,6 +1150,10 @@ System --> Change Password""")
             except:
                 pass
         try:
+            if prg[0] == "gm1010":
+                import uty.gm1010 as sudoku
+                sudoku.SudokuApp(self.mf.body)
+                return
             rtn = popt.get("rtn", 0)
             sql = Sql(self.dbm, ["ffield", "ctllog"], prog="ms0000")
             if not sql.error:
@@ -1311,7 +1336,7 @@ System --> Change Password""")
                 "","N",self.doOldPwd,None,None,None,None),
             (("T",0,1,0),"IHA",30,"New Password","",
                 "","N",self.doNewP1,None,None,None,None),
-            (("T",0,2,0),"IHA",30,"New Password","New Password Again",
+            (("T",0,2,0),"IHA",30,"Check Password","New Password Again",
                 "","N",self.doNewP2,None,None,None,None))
         but = (("Cancel", None, self.doPwdExit, 1, None, None),)
         self.np = TartanDialog(self.mf, tops=True, title=tit, eflds=fld,
@@ -1329,6 +1354,7 @@ System --> Change Password""")
             pass
         else:
             return "Invalid Old Password"
+        self.new = None
 
     def doNewP1(self, frt, pag, r, c, p, i, w):
         if w == self.pwd or w == b64Convert("decode", self.pwd):
@@ -1388,7 +1414,7 @@ System --> Change Password""")
                         mod[2] = "%s%s" % (mod[2][:5], mod[5])
                     sm.append((mod[3], mod[2][2:], mod[4]))
             prg[s] = sm
-        TartanUser(self.mf, self.user["name"], sss, prg)
+        TartanUser(self.mf, self.user["name"], sss, prg, self.lvl)
 
     def sysUpd(self):
         tit = ("System Upgrade",)
@@ -1604,7 +1630,8 @@ System --> Change Password""")
             self.rcfile = cfg.rcfile
         self.rcdic = self.mf.rcdic = loadRcFile(self.rcfile)
         if not type(self.rcdic) == dict:
-            showError(None, "Error", "Invalid Preferences File (%s)\n\n%s"
+            showError(None, "Error",
+                "Error Loading Preferences File (%s)\n\n%s"
                 % (self.rcfile, self.rcdic))
             self.doExit(dbm=False)
         self.mf.resizeChildren()
@@ -1778,7 +1805,7 @@ System --> Change Password""")
             except:
                 rec = [0, "N", 0, 0, 0, "", 0, 0, 0, "", "", "N",
                     "", "", "N", 0]
-                sql.insRec("ctlsys", rec)
+                sql.insRec("ctlsys", data=rec)
                 self.dbm.commitDbase()
         if not rec:
             return "error"
@@ -1864,7 +1891,7 @@ if __name__ == "__main__":
             os.environ["UBUNTU_MENUPROXY"] = "0"
         # Load options
         opts, args = getopt.getopt(sys.argv[1:],
-            "ab:c:de:f:hiklmnoP:p:R:r:s:t:u:vxz", [
+            "ab:c:de:f:hilmnoP:p:R:r:s:t:u:vxz", [
             "altered", "bpwd=", "conum=", "debug", "exclude=", "finper=",
             "help", "image", "loader", "nomail", "imods", "output", "pdf=",
             "program=", "rcfdir=", "rcfile=", "script=", "tcode=", "user=",

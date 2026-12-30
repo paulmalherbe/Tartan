@@ -118,7 +118,7 @@ class bc2050(object):
                 "with Home skips so that Visitors are Not Drawn against "\
                 "each other."),
             (("T",0,4,0),"IUI",1,"Number of Groups","",
-                0,"N",self.doGrpNum,None,None,("in", (1, 2, 3))),
+                0,"N",self.doGrpQty,None,None,("in", (1, 2, 3))),
             (("T",0,5,0),("IRB",r1s),0,"Group per Green","",
                 "N","N",self.doGrpGrn,None,None,None,None,"Select Whether "\
                     "to Allocate Groups to Greens."),
@@ -266,6 +266,7 @@ class bc2050(object):
         self.ends = bwltyp[self.sql.bwltyp_col.index("bct_ends")]
         self.groups = bwltyp[self.sql.bwltyp_col.index("bct_groups")]
         self.grgame = bwltyp[self.sql.bwltyp_col.index("bct_grgame")]
+        self.grquant = bwltyp[self.sql.bwltyp_col.index("bct_grquant")]
         self.adjust = bwltyp[self.sql.bwltyp_col.index("bct_adjust")]
         expunge = bwltyp[self.sql.bwltyp_col.index("bct_expunge")].split(",")
         self.expunge = []
@@ -275,6 +276,8 @@ class bc2050(object):
         self.strict = bwltyp[self.sql.bwltyp_col.index("bct_strict")]
         self.percent = bwltyp[self.sql.bwltyp_col.index("bct_percent")]
         self.pdiff = bwltyp[self.sql.bwltyp_col.index("bct_pdiff")]
+        self.ppoff = bwltyp[self.sql.bwltyp_col.index("bct_ppoff")]
+        self.pquan = bwltyp[self.sql.bwltyp_col.index("bct_pquan")]
         if self.cfmat in ("T", "X"):
             # Tournament and Teams
             gme = self.sql.getRec("bwlgme", cols=["max(bcg_game)"],
@@ -629,10 +632,11 @@ class bc2050(object):
                 self.grpsel = True
             self.hapair = "N"
             self.df.loadEntry(frt, pag, p+1, data="N")
-            if self.groups == "Y" and self.game == self.games:
-                return "sk2"
-            elif self.grpsel:
+            if self.grpsel:
+                self.df.loadEntry(frt, pag, p+2, data=self.grquant)
                 return "sk1"
+            elif self.groups == "Y" and self.game == self.games:
+                return "sk2"
             else:
                 return "sk3"
 
@@ -643,7 +647,7 @@ class bc2050(object):
         if not self.grpsel:
             return "sk2"
 
-    def doGrpNum(self, frt, pag, r, c, p, i, w):
+    def doGrpQty(self, frt, pag, r, c, p, i, w):
         if not w:
             return "Invalid Number, Must Be One or More"
         if w == 1:
@@ -652,11 +656,10 @@ class bc2050(object):
             if ok == "no":
                 return "rf"
         self.grpnum = w
-        self.grpsiz = []
+        self.grpsiz = [0] * w
         tit = ("Group Sizes",)
         fld = []
         gs = self.totskp // w
-        self.ms = ((self.games - self.game) + 1) * 2
         for x in range(self.grpnum):
             grp = x + 1
             fld.append((("T",0,x,0),"IUI",2,"Skips in Group %s" % grp,"",
@@ -670,14 +673,16 @@ class bc2050(object):
         self.df.enableButtonsTags(state=state)
         if not self.grpsiz:
             return "rf"
-        return "sk1"
+        if self.game != self.games:
+            return "sk1"
 
     def doGrpSiz(self, frt, pag, r, c, p, i, w):
         if w % 2:
             return "Invalid Size"
-        if w < self.ms:
+        ms = ((self.games - self.game) + 1) * 2
+        if w < ms:
             return "Invalid Size"
-        self.grpsiz.append(w)
+        self.grpsiz[i] = w
         if c == (self.grpnum - 1):
             dat = self.totskp - sum(self.grpsiz)
             self.gs.loadEntry(frt, pag, p+1, data=dat)
@@ -771,9 +776,9 @@ To Default to 7 Rinks enter the Green Code followd by 7 e.g. A7 or A1234567"""
             int(self.totskp / 2))
         if err:
             return err
-        grns = w.split(",")
+        grns = list(self.greens.keys())
         for grn in grns:
-            if grn not in self.agreen:
+            if grn[0] not in self.agreen:
                 return "Invalid Green %s" % grn
         for x in range(1, 5):
             # Up to 4 greens allowed
@@ -1044,28 +1049,41 @@ To Default to 7 Rinks enter the Green Code followd by 7 e.g. A7 or A1234567"""
             order="bcg_group")
         self.skips = []
         for grp in groups:
+            pos = 0
             chk = self.sql.getRec("bwlgme", cols=["bcg_scod",
                 "sum(bcg_a_points) as pts", "sum(bcg_a_sagt) as agt",
-                "sum(bcg_a_sfor - bcg_a_sagt) as diff"],
-                where=[("bcg_cono", "=", self.opts["conum"]), ("bcg_ccod", "=",
-                self.ccod), ("bcg_group", "in", (0, grp[0]))],
+                "sum(bcg_a_sfor - bcg_a_sagt) as diff"], where=[
+                ("bcg_cono", "=", self.opts["conum"]),
+                ("bcg_ccod", "=", self.ccod),
+                ("bcg_group", "in", (0, grp[0]))],
                 group="bcg_scod", order="pts desc, diff desc, agt asc")
-            if self.strict != "X" and (
-                    self.strict == "Y" or self.game == self.games):
+            if self.strict != "X" and (self.strict == "Y" or \
+                                    self.game == self.games):
                 # Straight Strength versus Strength
+                pos = 0
+                ppp = self.pquan // 2
                 for x in range(0, len(chk), 2):
                     self.skips.extend([chk[x][0], chk[x + 1][0]])
-                continue
-            fini = False
-            self.lock = []
-            for x in range(100):
-                if x == 99:
-                    self.lock = []
-                    fini = True
-                err = self.doStrength(chk, fini)
-                if not err:
-                    break
-                self.doClash(chk, err[-1])
+                    if self.ppoff == "Y" and self.game == self.games:
+                        pos += 1
+                        if pos > ppp:
+                            pos = ppp + 1
+                        self.sql.updRec("bwlgme", cols=["bcg_seed"],
+                            data=[pos], where=[("bcg_cono", "=",
+                            self.opts["conum"]), ("bcg_ccod", "=",
+                            self.ccod), ("bcg_scod", "in", (chk[x][0],
+                            chk[x+1][0]))])
+            else:
+                fini = False
+                self.lock = []
+                for x in range(100):
+                    if x == 99:
+                        self.lock = []
+                        fini = True
+                    err = self.doStrength(chk, fini)
+                    if not err:
+                        break
+                    self.doClash(chk, err[-1])
         return True
 
     def doStrength(self, chk, fini):
@@ -2050,12 +2068,7 @@ To Default to 7 Rinks enter the Green Code followd by 7 e.g. A7 or A1234567"""
                 return self.getSkip(skip[0], skip[2])
             else:
                 return self.getSkip(skip[1], skip[2])
-        col = [
-            "bcg_scod",
-            "bcg_ocod",
-            "bcg_sfor",
-            "bcg_sagt",
-            "bcg_seed"]
+        col = ["bcg_scod", "bcg_ocod", "bcg_sfor", "bcg_sagt", "bcg_seed"]
         whr = [
             ("bcg_cono", "=", self.opts["conum"]),
             ("bcg_ccod", "=", self.ccod),
@@ -2243,21 +2256,21 @@ To Default to 7 Rinks enter the Green Code followd by 7 e.g. A7 or A1234567"""
             if not gme:
                 return
             for g in gme:
-                recs.append([g[2], g[6], g[7]])
+                recs.append([g[2], g[6], g[7], g[8]])
         else:
             recs = self.sql.getRec("bwlgme", cols=["bcg_scod", "bcg_ocod",
-                "bcg_rink"], where=[("bcg_cono", "=", self.opts["conum"]),
-                ("bcg_ccod", "=", self.ccod), ("bcg_game", "=", self.game)],
-                order="bcg_rink")
-        pts = getPtsRec(self.sql, self.opts["conum"], self.ccod,
-            self.ctyp, self.game)
-        if not pts:
-            showError(self.opts["mf"].window, "Error",
-                "Cannot Find Points Record (%s)" % self.ctyp)
-            self.doExit()
-        skins = pts[self.sql.bwlpts_col.index("bcp_skins")]
-        sends = pts[self.sql.bwlpts_col.index("bcp_sends")]
+                "bcg_rink", "bcg_group"], where=[("bcg_cono", "=",
+                self.opts["conum"]), ("bcg_ccod", "=", self.ccod),
+                ("bcg_game", "=", self.game)], order="bcg_rink")
         for rec in recs:
+            pts = getPtsRec(self.sql, self.opts["conum"], self.ccod,
+                self.ctyp, self.game, rec[3])
+            if not pts:
+                showError(self.opts["mf"].window, "Error",
+                    "Cannot Find Points Record (%s)" % self.ctyp)
+                self.doExit()
+            skins = pts[self.sql.bwlpts_col.index("bcp_skins")]
+            sends = pts[self.sql.bwlpts_col.index("bcp_sends")]
             if rec[0] in chk:
                 continue
             if self.cfmat == "R" and (rec[0] > 900000 or rec[1] > 900000):

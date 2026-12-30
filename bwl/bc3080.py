@@ -173,7 +173,7 @@ Only 1 trial end per game and burnt ends must be re-played."""),
                 new.append(r)
             elif not r[3]:
                 new.append(r)
-            elif r != chk[-1] and chk[n+1][2] == r[2] and chk[n+1][4:] == r[4:]:
+            elif r != chk[-1] and chk[n+1][2] == r[2] and chk[n+1][5:] == r[5:]:
                 rnd.append(r[3])
             elif rnd:
                 rnd.append(r[3])
@@ -185,9 +185,10 @@ Only 1 trial end per game and burnt ends must be re-played."""),
         for n, r in enumerate(new):
             if n and flg == "N":
                 continue
-            ptyp = "%s%s" % (
+            ptyp = "%s%s%s" % (
                 r[self.sql.bwlpts_col.index("bcp_ptyp")],
-                r[self.sql.bwlpts_col.index("bcp_round")])
+                r[self.sql.bwlpts_col.index("bcp_round")],
+                r[self.sql.bwlpts_col.index("bcp_group")])
             pdic[ptyp] = {}
             for col in self.sql.bwlpts_col[3:]:
                 pdic[ptyp][col] = r[self.sql.bwlpts_col.index(col)]
@@ -221,7 +222,7 @@ Only 1 trial end per game and burnt ends must be re-played."""),
             self.fpdf.drawText(txt=self.sql.bwltyp_dic["bct_tsize"][4],
                 h=h, ln=0)
             self.fpdf.drawText(txt=tdic["bct_tsize"], x=x1, h=h, ctyp="M")
-            if not tdic["bct_cfmat"] in ("D", "K", "R"):
+            if tdic["bct_cfmat"] not in ("D", "K", "R"):
                 self.fpdf.drawText(txt="Draw", h=h, ln=0)
                 if tdic["bct_drawn"] == tdic["bct_games"]:
                     txt = "All Games will be Random Draws."
@@ -284,13 +285,14 @@ Only 1 trial end per game and burnt ends must be re-played."""),
                     txt += " Round %s" % ptyp[1]
                 return txt
 
-            if not tdic["bct_cfmat"] in ("D", "K"):
+            if tdic["bct_cfmat"] not in ("D", "K"):
                 # Points
                 self.fpdf.drawText(h=h)
                 nums = []
                 for k in pdic:
                     nums.append(k)
                 for ptyp in nums:
+                    grp = int(ptyp[-1])
                     txt = None
                     if flg == "N":
                         txt = "Scoring for All Games"
@@ -300,6 +302,10 @@ Only 1 trial end per game and burnt ends must be re-played."""),
                     elif ptyp[0] == "S":
                         txt = "Scoring for SvS Game"
                         txt = getText(ptyp, txt)
+                        if grp:
+                            txt += " for Group %s" % grp
+                    elif ptyp[0] == "Z":
+                        txt = "Scoring for Play-Off Game"
                     if txt:
                         self.fpdf.drawText(txt=txt, h=h)
                         self.fpdf.underLine(h=h, txt=txt)
@@ -355,6 +361,10 @@ Only 1 trial end per game and burnt ends must be re-played."""),
                             pts, txt)
                         self.fpdf.drawText(txt=txt, x=x1, h=h, ctyp="M")
                         self.fpdf.drawText()
+                    else:
+                        self.fpdf.drawText(txt="None", x=x1, h=h, ctyp="M")
+                        self.fpdf.drawText()
+
             # Notes
             if self.notes:
                 txt = "Notes"

@@ -1626,7 +1626,7 @@ Custom  - Customised Report"""),
                     else:
                         self.fpdf.drawText(txt, x=p, w=w, ln=ln)
                 self.last = True
-                if line[10]:
+                if line[10] and line[10] != "0":
                     self.achart.append([ltp, line[10], ldic["mp1"].work,
                         ldic["mp2"].work, ldic["mp3"].work, ldic["mp4"].work,
                         ldic["mp5"].work, ldic["mp6"].work, ldic["mp7"].work,

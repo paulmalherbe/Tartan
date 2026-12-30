@@ -67,6 +67,18 @@ Only the Administrator has access to this routine. Use this routine to set passw
   "  0", "MST", "TarRes", "Allow Database Restore"
   "  0", "MST", "AllowFinal", "Allow Override of Finalised Period"
 
+*Instructions to Enable Access to Finalised Financial Periods*
+
+*On the TARTAN Menu go to:*
++ Control, File Maintenance, Module Passwords Maintenance
++ Press Enter on the Company Field
++ Enter MST on the System Field, all capitals
++ Enter AllowFinal in the Code Field with the capital A and F
++ Enter a Password in the Password Field
++ Confirm the Entries
+
+*Now whenever you want to access a finalised period you will be prompted for the password you entered above.*
+
 Module Passwords Listing
 ........................
 Use this routine to produce a report of the modules and passwords created using `Module Passwords Maintenance`_.

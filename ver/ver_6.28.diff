@@ -1,0 +1,3475 @@
+diff --git a/TartanClasses.py b/TartanClasses.py
+index 94a811a..5b5e014 100644
+--- a/TartanClasses.py
++++ b/TartanClasses.py
+@@ -26,7 +26,7 @@ COPYING
+ # ========================================================
+ # Standard Python modules
+ # ========================================================
+-import copy, csv, datetime, functools, glob, gzip, math, os, re, shutil
++import copy, csv, datetime, functools, glob, gzip, inspect, math, os, re, shutil
+ import subprocess, sys, tarfile, tempfile, textwrap, threading, time
+ # ========================================================
+ # TARTAN Standard Functions and Variables e.g. showError
+@@ -170,12 +170,14 @@ try:
+                 self.pack(fill="x", side="bottom", padx=padx, pady=pady)
+             self.rows = {}
+ 
+-        def addButton(self, text, cmd, row=0, spn=1):
++        def addButton(self, text, cmd, row=0, spn=1, style=None):
+             if row not in self.rows:
+                 self.rows[row] = 0
+             self.columnconfigure(self.rows[row], weight=1)
+             text, pos = getUnderline(widget=self, text=text)
+             but = MyButton(self, cmd=cmd, text=text, underline=pos)
++            if style:
++                but.configure(style=style)
+             but.grid(column=self.rows[row], row=row, columnspan=spn,
+                 sticky="ew", padx=0, pady=0)
+             self.rows[row] += spn
+@@ -250,6 +252,16 @@ try:
+             return "break"
+ 
+     class MyCharts(object):
++        """
++        Create charts using the following parameters:
++
++        ctyp    - L Line, B Bar, S Stacked Bar and P Pie
++        titl    - The title of the chart
++        xcol    - The X axis labels
++        data    - The readings
++        legnd   - The legends
++        flenam  - The file name to create
++        """
+         def __init__(self, ctyp, titl, xcol, data, legnd, flenam):
+             colors = [
+                 ("Red", "black"),
+@@ -300,7 +312,9 @@ try:
+             if ctyp in ("L", "B", "S"):
+                 lim = 12
+                 tot = max_val - min_val
+-                if (tot // 100) < lim:
++                if (tot // 10) < lim:
++                    self.skp = 10
++                elif (tot // 100) < lim:
+                     self.skp = 100
+                 elif (tot // 1000) < lim:
+                     self.skp = 1000
+@@ -436,7 +450,7 @@ try:
+                 dat = lab[2:]
+                 points = []
+                 for i, val in enumerate(dat):
+-                    x = m_l + (i * (chart_w / 11))
++                    x = m_l + (i * (chart_w / (len(self.xcol) - 1)))
+                     y = y_sv0 - (val * y_scale)
+                     points.append((x, y))
+                 draw.line(points, fill=self.clrs[num][0], width=3)
+@@ -447,7 +461,7 @@ try:
+                 width=2)
+             # Draw Labels
+             for i, mth in enumerate(self.xcol):
+-                x_pos = m_l + (i * (chart_w / 11))
++                x_pos = m_l + (i * (chart_w / (len(self.xcol) - 1)))
+                 draw.text((x_pos, y_sv1 + 40), mth, fill="black",
+                     font=nfont, anchor="mt")
+             # Draw Legends at Bottom
+@@ -861,7 +875,6 @@ try:
+                 for bind in b.bind():
+                     if "<Key-Alt_L>" in bind:
+                         self.binds.append(bind)
+-                #ecmd = lambda event, num=num: self.doNavigate(event, num)
+                 b.bind("<Left>", functools.partial(self.doEcmd, num))
+                 b.bind("<Right>", functools.partial(self.doEcmd, num))
+                 if len(but) == 3:
+@@ -895,7 +908,7 @@ try:
+             if dflt and type(dflt) is MyButton:
+                 dflt.focus_force()
+             else:
+-                self.msgwin.focus_set()
++                self.msgwin.focus_force()
+             if self.parent:
+                 self.msgwin.wait_window()
+                 self.parent.update_idletasks()
+@@ -908,7 +921,7 @@ try:
+             event.widget.focus_set()
+ 
+         def doLeave(self, event):
+-            event.widget.focus_set()
++            self.msgwin.focus_force()
+ 
+         def doChoice(self, answer=None):
+             self.answer = answer
+@@ -1109,7 +1122,7 @@ try:
+                 ft = self.opts["mf"].rcdic["dft"]
+                 fs = self.opts["mf"].rcdic["mfs"]
+             else:
+-                ft = "Helvetica"
++                ft = "Arial"
+                 fs = 14
+             twidth = ww + 1
+             while twidth > ww:
+@@ -1512,9 +1525,9 @@ class MainFrame(object):
+             self.rcdic = loadRcFile()
+         else:
+             self.rcdic = rcdic
+-        if self.rcdic == "error":
+-            showError(None, "rcdic Error",
+-                "There is a Problem Loading the tartanrc File")
++        if not type(self.rcdic) == dict:
++            showError(None, "Error",
++                "Error Loading Preferences File (%s)\n%s" % self.rcdic)
+         else:
+             self.mloop = 0
+             self.dbm = None
+@@ -1708,7 +1721,8 @@ class MainFrame(object):
+     def startLoop(self, deicon=True):
+         self.mloop += 1
+         if self.mloop > 1:
+-            print("Loop Error", self.mloop)
++            stk = inspect.stack()[1]
++            print("Loop Error", self.mloop, stk.function, stk.filename)
+         if deicon and self.window.state() == "withdrawn":
+             self.window.deiconify()
+         self.window.mainloop()
+@@ -2069,7 +2083,7 @@ class TartanMenu(object):
+         else:
+             self.image.config(bg=self.mf.rcdic["nbg"])
+             self.image.create_text(int(iwth / 2), int(ihgt / 2) - 60,
+-                text="Tartan Systems", font=("Helvetica", 60), fill="white")
++                text="Tartan Systems", font=("Arial", 60), fill="white")
+         self.image.pack(fill="both", expand="yes", pady=1)
+         self.mf.updateStatus("Select an Option from the Menu")
+         self.menubar.focus_force()
+@@ -2169,7 +2183,7 @@ class SplashScreen(object):
+ 
+ 
+ Please enjoy yourself while you wait ..."""
+-        self.label = MyLabel(self.frame, text=text, font=("Helvetica", 16),
++        self.label = MyLabel(self.frame, text=text, font=("Arial", 16),
+             justify="center", padding=5)
+         self.label.pack(fill="both", expand="yes")
+         if self.scrn:
+@@ -2221,8 +2235,9 @@ class Dbase(object):
+             self.rcdic = loadRcFile()
+         else:
+             self.rcdic = rcdic
+-        if self.rcdic == "error":
+-            print("Invalid rcdic")
++        if not type(self.rcdic) == dict:
++            showError(None, "Error",
++                "Error Loading Preferences File\n%s" % str(self.rcdic))
+             sys.exit()
+         check = ["dbase", "dbname", "dbhost", "dbdir", "dbport",
+             "dbuser", "dbpwd", "wrkdir"]
+@@ -3220,6 +3235,7 @@ class CCD(object):
+     RB = RadioButton Box
+     RW = Raw Data, No formatting or checking
+     SD = Signed Decimal (size includes sign and decimals)
++    Sd = Signed Decimal (size includes sign and decimals) Separate thousands ,
+     SI = Signed Integer (size includes sign)
+     SL = Signed Long Integer (size includes sign)
+     Sd = Convert Integer to Signed Decimal (size includes sign and decimals)
+@@ -3230,6 +3246,7 @@ class CCD(object):
+     Tv = Text View - This is only used with TartanDialog for input purposes
+     UA = Upper Case Alphanumeric (Must also have 'size' set)
+     UD = Unsigned Decimal (size includes decimals)
++    Ud = Unsigned Decimal (size includes decimals) Separate thousands ,
+     UI = Unsigned Integer
+     UL = Unsigned Long Integer
+     US = Unsigned Serial
+@@ -4827,7 +4844,7 @@ Export - The report in the selected format will be opened
+                 nxt = self.topf[pag][num + 1]
+             self.drawTopFlds(frame, num, fld, nxt)
+         if self.vport:
+-            self.vport = MyLabel(frame, anchor="e", font=("Helvetica",
++            self.vport = MyLabel(frame, anchor="e", font=("Arial",
+                 int(self.mf.rcdic["dfs"]) * 2), color=False, width=15,
+                 relief="ridge")
+             col, row = frame.grid_size()
+@@ -7225,19 +7242,7 @@ class SelectChoice(object):
+         self.fltr = fltr
+         self.scrl = scrl
+         self.styl = styl
+-        if type(font) == str:
+-            if font not in (
+-                    "TkDefaultFont",
+-                    "TkTextFont",
+-                    "TkFixedFont",
+-                    "TkMenuFont",
+-                    "TkHeadingFont"):
+-                font = "TkHeadingFont"
+-            self.font = tkfont.Font(name=font, exists=1)
+-        else:
+-            self.font = tkfont.Font(font=tuple(font))
+-        if self.font.cget("size") > 12:
+-            self.font.configure(size=12)
++        self.font = font
+         if colr is None:
+             self.colr = []
+         else:
+@@ -7289,6 +7294,19 @@ class SelectChoice(object):
+             self.bbox.destroy()
+         self.mstFrame.columnconfigure(0, weight=1)
+         self.mstFrame.rowconfigure(0, weight=1)
++        if type(self.font) == str:
++            if self.font not in (
++                    "TkDefaultFont",
++                    "TkTextFont",
++                    "TkFixedFont",
++                    "TkMenuFont",
++                    "TkHeadingFont"):
++                self.font = "TkHeadingFont"
++            self.font = tkfont.Font(name=self.font, exists=1)
++        else:
++            self.font = tkfont.Font(font=tuple(self.font))
++        if self.font.cget("size") > 12:
++            self.font.configure(size=12)
+         chgt = self.font.metrics("linespace")
+         if self.scrn:
+             tlin = int((self.scrn.winfo_toplevel().winfo_height() / chgt) * .7)
+@@ -7446,7 +7464,7 @@ class SelectChoice(object):
+             # Create a search entry widget
+             self.toSearch = tk.StringVar()
+             self.entry = MyEntry(self.tree, textvariable=self.toSearch)
+-            self.toSearch.trace_variable("w", self.doSearch)
++            self.toSearch.trace_add("write", self.doSearch)
+             self.entry.bind("<Up>", self.anotherOne)
+             self.entry.bind("<Down>", self.anotherOne)
+             self.entry.bind("<Escape>", self.hideEntry)
+@@ -7812,7 +7830,6 @@ class ScrollHtml(object):
+             self.window = win.newwin
+             if self.window.state() == "withdrawn":
+                 self.window.deiconify()
+-            self.window.grab_set()
+             self.root = win.newfrm
+         bbox = MyButtonBox(self.root)
+         self.binds = []
+@@ -7832,6 +7849,10 @@ class ScrollHtml(object):
+             self.window.bind("<%s>" % key, self._scroll)
+         self.frame.set_content(self.mess)
+         self.frame.pack(fill="both", expand="yes")
++        if not self.scrn:
++            placeWindow(self.window, expose=True)
++            self.window.wait_visibility()
++            self.window.grab_set()
+ 
+     def _scroll(self, event):
+         if event.keysym == "Left":
+@@ -8442,7 +8463,7 @@ class TartanConfig(object):
+         if self.dbskp:
+             self.df.loadEntry("T", 0, 0, data=self.rcfile)
+             self.df.doKeyPressed("T", 0, 0, self.rcfile)
+-            self.df.topEntry[0][0].bindtags(('',))
++            self.df.topEntry[0][0].bindtags(("",))
+             self.dbase = self.rcdic["dbase"]
+             self.df.disableTag(0)
+             self.doEnd()
+@@ -13850,9 +13871,9 @@ class PrintTabDraw(object):
+                                 if tab == "0":
+                                     tab = ""
+                             self.fpdf.drawText(tab, x=x, y=yaxis, w=32.5,
+-                                h=12, font=["Helvetica", "B", 24], align="C",
++                                h=12, font=["Arial", "B", 24], align="C",
+                                 border="TLR")
+-                            self.fpdf.setFont("Helvetica", "B", 10)
++                            self.fpdf.setFont("Arial", "B", 10)
+                             if not greens[grn][rnk][side][pos]:
+                                 nam = " \n "
+                             else:
+@@ -13866,7 +13887,7 @@ class PrintTabDraw(object):
+                         if side == 0:
+                             txt = "%s%s" % (grn, rnk)
+                             self.fpdf.drawText(txt, x=x+32.5, y=yaxis,
+-                                w=15, h=24, font=["Helvetica", "BI", 24],
++                                w=15, h=24, font=["Arial", "BI", 24],
+                                 fill=1, border="TLB", ln=0)
+         key = "%s_%s" % (self.conum, self.date)
+         pdfnam = getModName(self.mf.rcdic["wrkdir"], "draw", key, ext="pdf")
+@@ -13883,7 +13904,7 @@ class PrintTabDraw(object):
+         if htyp == "C":
+             self.fpdf.add_page(orientation="L")
+             self.fpdf.doOrientation("set", "L")
+-            self.fpdf.setFont("Helvetica", "B", 24)
++            self.fpdf.setFont("Arial", "B", 24)
+             self.fpdf.drawText(txt, align="C")
+             self.fpdf.drawText(" ")
+             self.fpdf.drawText(" ")
+@@ -13899,10 +13920,10 @@ class PrintTabDraw(object):
+                     else:
+                         ln = 0
+                     self.fpdf.drawText(txt, w=32.5, h=10, align="C", fill=1,
+-                        font=["Helvetica", "B", 24], border="TLRB", ln=ln)
++                        font=["Arial", "B", 24], border="TLRB", ln=ln)
+                     if x == 0 and txt == "Lead":
+                         self.fpdf.drawText("RK", w=15, h=10, align="C", fill=1,
+-                            font=["Helvetica", "BI", 24], border="TLRB", ln=ln)
++                            font=["Arial", "BI", 24], border="TLRB", ln=ln)
+             return
+         self.fpdf.add_page()
+         if htyp == "A":
+@@ -14512,8 +14533,10 @@ class RepPrt(object):
+             "conum": None,
+             "fromad": None,
+             "group": None,
+-            "image": None,
++            "gtots": [],
+             "heads": [],
++            "image": None,
++            "joins": [],
+             "lines": None,
+             "margin": 5,
+             "name": "report",
+@@ -14526,17 +14549,15 @@ class RepPrt(object):
+             "refmt": True,
+             "repeml": None,
+             "repprt": None,
+-            "gtots": [],
+             "stots": [],
+             "summ": True,
++            "sveprt": True,
+             "tables": [],
+             "tails": [],
+             "trtp": None,
+             "ttype": "T",
+             "where": [],
+-            "joins": [],
+-            "sveprt": True,
+-            "wrkdir": self.mf.rcdic["wrkdir"]}
++            "wrkdir": mf.rcdic["wrkdir"]}
+         for nam in args:
+             defaults[nam] = args[nam]
+         for nam in defaults:
+@@ -14630,6 +14651,7 @@ class RepPrt(object):
+             recs = self.getData()
+         else:
+             recs = self.tables
++        self.ldes = 12
+         if self.stots:
+             # Sub total descriptions
+             self.sdic = {}
+@@ -14642,6 +14664,9 @@ class RepPrt(object):
+                     else:
+                         des = s[1]
+                     self.sdic[s[0]][idx] = des
++                    chk = len(idx) + len(des) + 2
++                    if chk > self.ldes:
++                        self.ldes = chk
+         if recs:
+             self.formLayout()
+             self.printReport(recs)
+@@ -14707,16 +14732,15 @@ class RepPrt(object):
+                 self.gp.append(nam)
+ 
+     def formLayout(self):
+-        fn = self.pr
+         cf = ""
+         hf = ""
+         tf = ""
+         hd = []
+         sd = []
+-        ds = 0
+-        self.dend = False
++        self.tcol = None
+         self.expforms = []
+         self.expcolsh = [[]]
++        fn = copyList(self.pr)
+         for x, nam in enumerate(fn):
+             if self.trtp and nam == self.trtp[0]:
+                 fsiz = 3
+@@ -14742,7 +14766,7 @@ class RepPrt(object):
+                 d = str(self.fd[nam][2])
+                 if not d:
+                     n = nam.split("_", 1)
+-                    d = n[len(n)-1]
++                    d = n[len(n) - 1]
+                 d = d[:fsiz]
+                 if self.fd[nam][0] == "UI" or self.fd[nam][0] == "UD":
+                     d = d.rjust(fsiz)
+@@ -14752,26 +14776,16 @@ class RepPrt(object):
+                 self.expcolsh[0].append((d,))
+                 self.expforms.append((self.fd[nam][0], self.fd[nam][1]))
+             if self.gtots:
+-                cnt = 0
+-                for c in range(0, len(self.gtots)):
+-                    if nam == self.gtots[c]:
+-                        sd.append(d)
+-                        if ds == 0:
+-                            if x == 0:
+-                                # First field is a Total therefore the
+-                                # Description 'Grand Total' must be
+-                                # appended after the last field.
+-                                self.dend = True
+-                        else:
+-                            tf = tf + "%-" + "%d" % (ds - 1) + "s "
+-                            ds = 0
+-                        tf = tf + "%-" + "%d" % fsiz + "s"
+-                        if c != (len(self.gtots) - 1):
+-                            tf = tf + " "
+-                        cnt += 1
+-                if not cnt:
++                if nam in self.gtots:
++                    sd.append(d)
++                    tf = tf + "%-" + "%d" % fsiz + "s"
++                    if nam != self.gtots[-1]:
++                        tf = tf + " "
++                else:
++                    tf = tf + "%-" + "%d" % fsiz + "s "
++                    if self.tcol is None and fsiz >= self.ldes:
++                        self.tcol = x
+                     sd.append("")
+-                    ds = ds + fsiz + 1
+         self.h5hf = hf
+         self.head4 = hf % tuple(hd)
+         if sd:
+@@ -14888,7 +14902,10 @@ class RepPrt(object):
+         self.pglin = 999
+         self.expdatas = []
+         if self.repprt[2] != "export":
+-            self.fpdf = MyFpdf(name=self.name, head=len(self.head4))
++            hd = len(self.head4)
++            if self.tcol is None:
++                hd += self.ldes
++            self.fpdf = MyFpdf(name=self.name, head=hd)
+             for num, font in enumerate(self.fonts):
+                 if not font:
+                     self.fonts[num] = self.fpdf.font[1]
+@@ -14902,6 +14919,8 @@ class RepPrt(object):
+                     lpp = lpp + self.margin
+                 if lpp <= self.fpdf.lpp:
+                     self.fpdf.lpp = lpp
++            elif self.stots:
++                self.fpdf.lpp -= 2
+         for x, rec in enumerate(recs):
+             if self.pbar:
+                 pb.displayProgress(x)
+@@ -14914,11 +14933,11 @@ class RepPrt(object):
+                     self.fpdf.drawText()
+                     self.pglin += 1
+                 continue
+-            fn = self.l3
+             num = 0
+             fld = []
+             cld = []
+             ldic = {}
++            fn = copyList(self.l3)
+             for nam in fn:
+                 t = self.fd[nam][0]
+                 if t == "TX" and self.repprt[2] != "export":
+@@ -14983,6 +15002,8 @@ class RepPrt(object):
+                     setattr(self, "%s_%s_stot" % (gt, idx), stot)
+                     idx += 1
+             if self.repprt[2] == "export":
++                if self.tcol is None:
++                    cld.append("")
+                 self.expdatas.append(["BODY", cld])
+             else:
+                 self.fpdf.drawText(txt=self.h5hf % tuple(fld))
+@@ -15004,6 +15025,8 @@ class RepPrt(object):
+                 #            ctots.append(cnt)
+                 #            break
+                 #        cnt += 1
++                if self.tcol is None:
++                    self.expforms.append(("NA", self.ldes))
+                 doWriteExport(rcdic=self.mf.rcdic, xtype=self.repprt[1],
+                     name=self.expnam, heads=self.expheads, colsh=self.expcolsh,
+                     forms=self.expforms, datas=self.expdatas, ctots=ctots)
+@@ -15020,8 +15043,8 @@ class RepPrt(object):
+                     doPrinter(mf=self.mf, conum=self.conum, pdfnam=self.pdfnam,
+                         header=rpthd, fromad=self.fromad, repprt=self.repprt,
+                         repeml=self.repeml)
+-        except:
+-            pass
++        except Exception as err:
++            print(err)
+ 
+     def pageHeading(self, htype=None):
+         if self.repprt[2] == "export":
+@@ -15058,14 +15081,16 @@ class RepPrt(object):
+         self.fpdf.setFont(style="B")
+         if not htype:
+             self.fpdf.drawText(txt=self.head4)
++            self.pglin += 1
+         elif self.head5[:20] == " " * 20:
+             head = "%s%s" % ("Totals Summary", self.head5[14:])
+             self.fpdf.drawText(txt=head)
++            self.pglin += 1
+         else:
+             self.fpdf.drawText(txt="Totals Summary")
++            self.fpdf.drawText()
+             self.fpdf.drawText(txt=self.head5)
+-            self.pglin += 1
+-        self.pglin += 1
++            self.pglin += 3
+         self.fpdf.underLine(t="S")
+         self.pglin += 1
+         self.fpdf.setFont()
+@@ -15121,42 +15146,34 @@ class RepPrt(object):
+             clr = flg = "y"
+         fld = []
+         cld = []
+-        seq = 0
+-        for s, n in enumerate(self.pr):
+-            cldf = False
+-            for c in self.gtots:
+-                if n == c:
+-                    cldf = True
++        fn = copyList(self.pr)
++        for s, n in enumerate(fn):
++            if n in self.gtots:
++                if typ == "s":
++                    j = CCD(getattr(self, "%s_%s_stot" % (n, snum)),
++                        self.fd[n][0], float(self.fd[n][1]))
++                else:
++                    j = CCD(getattr(self, "%s_gtot" % n),
++                        self.fd[n][0], float(self.fd[n][1]))
++                if not j.err:
++                    fld.append(j.disp)
++                    cld.append(j.work)
++                    if j.work != 0:
++                        flg = "y"
++                else:
++                    fld.append("0.00")
++                    cld.append(0.00)
++                if clr == "y":
+                     if typ == "s":
+-                        j = CCD(getattr(self, "%s_%s_stot" % (n, snum)),
+-                            self.fd[n][0], float(self.fd[n][1]))
+-                    else:
+-                        j = CCD(getattr(self, "%s_gtot" % n),
+-                            self.fd[n][0], float(self.fd[n][1]))
+-                    if not j.err:
+-                        fld.append(j.disp)
+-                        cld.append(j.work)
+-                        if j.work != 0:
+-                            flg = "y"
+-                    else:
+-                        fld.append("0.00")
+-                        cld.append(0.00)
+-                    if clr == "y":
+-                        if typ == "s":
+-                            setattr(self, "%s_%s_stot" % (n, snum), 0)
+-                        else:
+-                            setattr(self, "%s_gtot" % n, 0)
+-                    if c == self.gtots[-1]:
+-                        seq = 0
++                        setattr(self, "%s_%s_stot" % (n, snum), 0)
+                     else:
+-                        seq = s
+-            if not cldf:
+-                if seq:
+-                    fld.append("")
++                        setattr(self, "%s_gtot" % n, 0)
++            else:
++                fld.append("")
+                 cld.append("")
+         if self.tf and flg == "y":
+             # Only print Totals if there are some Non Zero Totals
+-            if self.dend:
++            if self.tcol is None:
+                 # Total description at end of line
+                 if typ == "s":
+                     ccc = self.cdic[self.stots[snum][0]]
+@@ -15165,18 +15182,20 @@ class RepPrt(object):
+                 else:
+                     dsc = "Grand Total"
+                 siz = len(dsc)
+-                self.tf = self.tf + " %-" + "%d" % siz + "s"
+-                fld.append(dsc)
+-                cld.append(dsc)
++                tf = " %-" + "%d" % siz + "s"
++                if not self.tf.count(tf):
++                    self.tf += tf
++                fld.append(dsc.rstrip())
++                cld.append(dsc.rstrip())
+             elif typ == "s":
+                 ccc = self.cdic[self.stots[snum][0]]
+                 det = CCD(sdet, ccc[0], ccc[1]).disp
+                 dsc = self.sdic[self.stots[snum][0]][sdet] + " %s" % det
+-                fld.insert(0, dsc)
+-                cld[0] = dsc
++                fld[self.tcol] = dsc.rstrip()
++                cld[self.tcol] = dsc.rstrip()
+             else:
+-                fld.insert(0, "Grand Total")
+-                cld[0] = "Grand Total"
++                fld[self.tcol] = "Grand Total"
++                cld[self.tcol] = "Grand Total"
+             if typ == "s":
+                 self.subsum.append(fld)
+             else:
+@@ -15348,11 +15367,11 @@ class TartanUser(object):
+     """
+     This class is used to add, delete and amend Tartan users
+     """
+-    def __init__(self, mf, usr, sys, mod):
++    def __init__(self, mf, usr, sys, mod, lvl):
+         self.mf = mf
+         self.user = usr
+         self.syss = sys
+-        self.mod = mod
++        self.levl = lvl
+         if self.setVariables():
+             self.doUser()
+             self.mf.startLoop()
+@@ -15471,6 +15490,8 @@ class TartanUser(object):
+         if not usr:
+             self.new_usr = "y"
+             if self.unam == "admin":
++                if self.levl < 9:
++                    return "Invalid User"
+                 self.fnam = "System Administrator"
+                 self.df.loadEntry(frt, pag, p+1, data=self.fnam)
+         else:
+@@ -15482,6 +15503,8 @@ class TartanUser(object):
+             self.acoy = usr[self.sql.ctlpwu_col.index("usr_acoy")]
+             self.dcoy = usr[self.sql.ctlpwu_col.index("usr_dcoy")]
+             self.lvl = usr[self.sql.ctlpwu_col.index("usr_lvl")]
++            if self.lvl > self.levl:
++                return "Invalid Level"
+             self.df.loadEntry(frt, pag, p+1, data=self.fnam)
+             self.df.loadEntry(frt, pag, p+2, data=self.emadd)
+             self.df.loadEntry(frt, pag, p+3, data=self.celno)
+@@ -15595,6 +15618,8 @@ class TartanUser(object):
+             self.df.loadEntry(frt, pag, i, data="None")
+ 
+     def doSecLvl(self, frt, pag, r, c, p, i, w):
++        if w > self.levl:
++            return "Invalid Level"
+         self.lvl = w
+ 
+     def doWriteUser(self):
+@@ -17231,10 +17256,10 @@ class MyFpdf(fpdf.FPDF):
+             new_y = YPos.NEXT
+         if ctyp == "S":
+             self.cell(w=w, h=h, text=txt, border=border, align=align,
+-                new_x=new_x, new_y=new_y, fill=fill)
++                new_x=new_x, new_y=new_y, fill=fill, link=link)
+         else:
+             self.multi_cell(w, h, text=txt, border=border, align=align,
+-                new_x=new_x, new_y=new_y, fill=fill)
++                new_x=new_x, new_y=new_y, fill=fill, link=link)
+ 
+     def setFont(self, family="", style="", size=0, default=False):
+         if not family:
+@@ -17279,9 +17304,10 @@ class MyFpdf(fpdf.FPDF):
+                     w = self.width
+             if t == "D":
+                 self.set_line_width(.5)
++            else:
++                self.set_line_width(.2)
+             self.line(x + 1, y + int(h / 2), x + w, y + int(h / 2))
+-            if t == "D":
+-                self.set_line_width(0)
++            self.set_line_width(0)
+             self.set_xy(x, y + h)
+ 
+     def footer(self):
+@@ -17289,9 +17315,9 @@ class MyFpdf(fpdf.FPDF):
+             return
+         self.set_y(-15)
+         if self.font[1] > 8:
+-            self.set_font("Helvetica", "I", 8)
++            self.set_font("Arial", "I", 8)
+         else:
+-            self.set_font("Helvetica", "I", self.font[1])
++            self.set_font("Arial", "I", self.font[1])
+         if self.title:
+             txt = "Tartan Systems (%s) %s" % (self.title, self.sysdt)
+         else:
+@@ -17944,7 +17970,7 @@ Paul Malherbe
+ Phone:             27-28-3165036
+ Mobile:            27-82-9005260
+ """ % (ver, chr(169), time.localtime().tm_year)
+-        label = MyText(self.about, font=("Helvetica", 14), width=65,
++        label = MyText(self.about, font=("Arial", 14), width=65,
+             height=19, takefocus=False)
+         label.insert("insert", info)
+         label.insert("end", "Email:         ")
+@@ -18147,7 +18173,7 @@ class SimpleDialog(object):
+             wid.bind("<Escape>", functools.partial(self.goBack, num, col))
+             wid.grid(row=num, column=1, sticky="w")
+             self.ents[col[0]] = wid
+-        txt = "Enter %s" % self.cols[0][1]
++        txt = "Enter %s" % self.cols[0][1].rstrip()
+         if self.cols[0][3] == "TV":
+             txt += " then <F9> to Accept or <Esc> to Exit"
+         else:
+@@ -18770,7 +18796,7 @@ class MakeManual(object):
+                     self.fpdf.set_link(link, -1, -1)
+                     conts.append((line.strip(), self.fpdf.page_no(), 1, link))
+                     self.fpdf.drawText(line, font=self.fonts["head2"],
+-                        align="L", link=link)
++                        align="L")
+                     self.fpdf.drawText()
+                     continue
+                 if (num + 1) < len(lines) and lines[num + 1].count("...."):
+@@ -18779,7 +18805,7 @@ class MakeManual(object):
+                     self.fpdf.set_link(link, -1, -1)
+                     conts.append((line.strip(), self.fpdf.page_no(), 2, link))
+                     self.fpdf.drawText(line, font=self.fonts["head3"],
+-                        align="L", link=link)
++                        align="L")
+                     self.fpdf.drawText()
+                     continue
+                 if (num + 1) < len(lines) and lines[num + 1].count("++++"):
+@@ -18788,7 +18814,7 @@ class MakeManual(object):
+                     self.fpdf.set_link(link, -1, -1)
+                     conts.append((line.strip(), self.fpdf.page_no(), 3, link))
+                     self.fpdf.drawText(line, font=self.fonts["head4"],
+-                        align="L", link=link)
++                        align="L")
+                     self.fpdf.drawText()
+                     continue
+                 if (num + 1) < len(lines) and lines[num + 1].count("~~~~"):
+@@ -18797,7 +18823,7 @@ class MakeManual(object):
+                     self.fpdf.set_link(link, -1, -1)
+                     conts.append((line.strip(), self.fpdf.page_no(), 4, link))
+                     self.fpdf.drawText(line, font=self.fonts["head5"],
+-                        align="L", link=link)
++                        align="L")
+                     self.fpdf.drawText()
+                     continue
+                 if line.lstrip() and line.lstrip()[0] in ("+", ":"):
+@@ -18821,7 +18847,7 @@ class MakeManual(object):
+             if tcont and vwr:
+                 # Table of Contents
+                 self.fpdf.add_page()
+-                self.fpdf.set_link(tcont[1], -1, -1)
++                self.fpdf.set_link(tcont[1], -1, self.fpdf.page_no())
+                 self.fpdf.drawText(tcont[0], font=self.fonts["head1"],
+                     align="C", link=tcont[1])
+                 self.fpdf.drawText()
+@@ -18841,14 +18867,14 @@ class MakeManual(object):
+ 
+     def setVariables(self):
+         self.fonts = {
+-            "head1": ("Helvetica", "B", 18),
+-            "head2": ("Helvetica", "B", 16),
+-            "head3": ("Helvetica", "B", 14),
+-            "head4": ("Helvetica", "B", 12),
+-            "head5": ("Helvetica", "B", 10),
+-            "bodyb": ("Helvetica", "B", 10),
+-            "bodyi": ("Helvetica", "I", 10),
+-            "bodyn": ("Helvetica", "", 10)}
++            "head1": ("Arial", "B", 18),
++            "head2": ("Arial", "B", 16),
++            "head3": ("Arial", "B", 14),
++            "head4": ("Arial", "B", 12),
++            "head5": ("Arial", "B", 10),
++            "bodyb": ("Arial", "B", 10),
++            "bodyi": ("Arial", "I", 10),
++            "bodyn": ("Arial", "", 10)}
+         self.fpdf = MyFpdf(name="Manual", head=80, font=self.fonts["bodyn"],
+             auto=True)
+         return True
+@@ -19084,7 +19110,7 @@ class ViewPDF(object):
+                     break
+         except:
+             bf = bg
+-        self.font = ["Helvetica", 12]
++        self.font = ["Arial", 12]
+         style.configure("pdf.TFrame", font=self.font,
+             background=bg, foreground=fg)
+         style.configure("pdf.TLabel", font=self.font,
+@@ -19474,10 +19500,12 @@ class ViewPDF(object):
+         self.ltime = 0
+         self.cv.delete("all")
+         page = self.doc[self.pgno - 1]
+-        # Extract url links from page
++        # Extract links from page
+         self.links = {}
+         for link in page.get_links():
+-            if "uri" in link:
++            if link["kind"] == 1:
++                self.links[link["from"]] = link["page"]
++            else:
+                 self.links[link["from"]] = link["uri"]
+         if not self.maxi and self.links:
+             self.win.bind("<Button-1>", self.showLinks)
+@@ -19720,12 +19748,16 @@ class ViewPDF(object):
+             y = (event.y + d) / self.zoom
+             for lk in self.links:
+                 if x >= lk.x0 and x <= lk.x1 and y >= lk.y0 and y <= lk.y1:
+-                    try:
+-                        import webbrowser
+-                        webbrowser.open(self.links[lk], new=1)
+-                    except:
+-                        showError(self.win, "Browser Error",
+-                            "Cannot Load Browser or URL")
++                    if type(self.links[lk]) == str:
++                        try:
++                            import webbrowser
++                            webbrowser.open(self.links[lk], new=1)
++                        except:
++                            showError(self.win, "Browser Error",
++                                "Cannot Load Browser or URL")
++                    else:
++                        self.pgno = self.links[lk] + 1
++                        self.showPage(pos="top")
+ 
+     def changeCursor(self, event=None):
+         d = self.cv.canvasy(0)
+@@ -19736,6 +19768,7 @@ class ViewPDF(object):
+                 self.win.config(cursor="arrow")
+             elif x >= lk.x0 and x <= lk.x1 and y >= lk.y0 and y <= lk.y1:
+                 self.win.config(cursor="hand2")
++                break
+             else:
+                 self.win.config(cursor="arrow")
+ 
+diff --git a/bwl/bc1010.py b/bwl/bc1010.py
+index c6f35e7..3e21ca8 100644
+--- a/bwl/bc1010.py
++++ b/bwl/bc1010.py
+@@ -451,7 +451,7 @@ class bc1010(object):
+             return
+         titl = "Enter Member's Tab Number"
+         ent = SimpleDialog(parent=self.df.window, title=titl,
+-            cols=(("a", "Tab Number          ", 6, "UI", "Tab"),))
++            cols=(("a", "Tab Number                 ", 6, "UI", "Tab"),))
+         ent.sframe.wait_window()
+         try:
+             self.merge = False
+diff --git a/bwl/bc1040.py b/bwl/bc1040.py
+index b41cbfb..8cabaec 100644
+--- a/bwl/bc1040.py
++++ b/bwl/bc1040.py
+@@ -64,7 +64,7 @@ class bc1040(object):
+             ("Teams", "X"))
+         r2s = (("Yes", "Y"), ("No", "N"))
+         r3s = (("Yes", "Y"), ("Last", "N"), ("Never", "X"))
+-        r4s = (("None", "N"), ("Drawn", "Y"), ("Round", "R"))
++        r4s = (("None", "N"), ("Drawn", "Y"), ("Round", "R"), ("Group", "G"))
+         fld = (
+             (("T",0,0,0),"I@bct_code",0,"","",
+                 0,"Y",self.doTypCod,typ,None,("efld",)),
+@@ -73,13 +73,11 @@ class bc1040(object):
+             (("T",0,2,0),("IRB",r1s),0,"Competition Format","",
+                 "T","N",self.doCFmat,None,None,None,None,
+                 """Select the Competition Format as follows:
+-
+ Tournament: The default format for tournaments.
+ K/Out (D): This is for all Drawn Knockout Competitions.
+ K/Out (N): This is for Normal Knockout Competitions.
+ R/Robin: This is for Round Robin Competitions.
+-Teams: This is for Team Competitions e.g. Club V Club.
+-"""),
++Teams: This is for Team Competitions e.g. Club V Club."""),
+             (("T",0,3,0),"I@bct_tsize",0,"","",
+                 4,"N",self.doTSize,None,None,("notzero",)),
+             (("T",0,4,0),"I@bct_games",0,"","",
+@@ -91,30 +89,40 @@ Teams: This is for Team Competitions e.g. Club V Club.
+ No means that teams will not be split into groups"""),
+             (("T",0,7,0),"I@bct_grgame",0,"","",
+                 0,"N",self.doGrGame,None,None,("efld",)),
+-            (("T",0,8,0),("IRB",r2s),0,"Adjust Scores","",
++            (("T",0,8,0),"I@bct_grquant",0,"","",
++                0,"N",self.doGrQuant,None,None,("efld",)),
++            (("T",0,9,0),("IRB",r2s),0,"Adjust Scores","",
+                 "N","N",self.doAdjust,None,None,None,None,"Whether or Not "\
+                 "to Modify the Scores of Groups, Other than Group A, when "\
+                 "the Teams are Split into Groups."),
+-            (("T",0,9,0),"I@bct_expunge",0,"","",
++            (("T",0,10,0),"I@bct_expunge",0,"","",
+                 "","N",None,None,None,("efld",),None,
+                 "These Comma Separated Game Scores will be Cleared when "\
+                 "Teams are Split into Groups."),
+-            (("T",0,10,0),"I@bct_percent",0,"","",
++            (("T",0,11,0),"I@bct_percent",0,"","",
+                 100,"N",None,None,None,("efld",),None,
+                 "This is the Percentage of the Remaining Game Scores which "\
+                 "Will be Retained when Teams are Split into Groups."),
+-            (("T",0,11,0),"I@bct_drawn",0,"","",
++            (("T",0,12,0),"I@bct_drawn",0,"","",
+                 1,"N",self.doDrawn,None,None,("efld",)),
+-            (("T",0,12,0),("IRB",r3s),0,"Teams Can Repeat",
++            (("T",0,13,0),("IRB",r3s),0,"Teams Can Repeat",
+                 "Teams Can Play the Same Teams Again",
+                 "N","N",None,None,None,None,None,
+                 """Yes means that teams could play against each other again in ANY game.
+ Last means that teams could play against each other again in the FINAL game.
+ Never means that teams should never play against each other again."""),
+-            (("T",0,13,0),("IRB",r4s),0,"Different Scoring Formats","",
+-                "N","N",self.doDiff,None,None,None,None,"""None means that All Games Have the Same Scoring Format.
++            (("T",0,14,0),("IRB",r4s),0,"Different Scoring Formats","",
++                "N","N",self.doDiff,None,None,None,None,
++                """None means that All Games Have the Same Scoring Format.
+ Drawn means that Drawn and SvS Games have their own Scoring Format.
+-Round means Each Round has its own Scoring Format."""))
++Round means Each Round has its own Scoring Format.
++Group means Each Round and Each Group in the Round have their own Scoring Format."""),
++            (("T",0,15,0),("IRB",r2s),0,"Final Game Play-Off","",
++                "N","N",self.doPoff,None,None,None,None,
++                """In the Absence of Groups select whether the Leading Teams in the Final Game will have a Play-Off."""),
++            (("T",0,16,0),"I@bct_pquan",0,"","Number of Play-Off Teams",
++                0,"N",None,None,None,("notzero",),None,
++                """The number of teams in the Play-Off e.g. If this is 6 teams 1 and 2 will play for 1st and 2nd place, teams 3 and 4 will play for 3rd and 4th place teams 5 and 6 will play for 5th and 6th place. The rest of the teams will play Strength V Strength for 7th, 8th, 9th etc. places."""))
+         but = (
+             ("Print", None, self.doPrint,0,("T",0,2),None),
+             ("Quit", None, self.doExit,1,None,None))
+@@ -176,8 +184,8 @@ Changes Could Adversely Affect them.
+ Are you Sure this is what you Want to Do?""", default="no")
+             if ok == "no":
+                 return "ff1"
+-            self.sql.delRec("bwlpts", where=[("bcp_cono", "=",
+-                self.opts["conum"]), ("bcp_code", "=", self.ctype)])
++            #self.sql.delRec("bwlpts", where=[("bcp_cono", "=",
++            #    self.opts["conum"]), ("bcp_code", "=", self.ctype)])
+ 
+     def doCFmat(self, frt, pag, r, c, p, i, w):
+         self.cfmat = w
+@@ -197,10 +205,10 @@ Are you Sure this is what you Want to Do?""", default="no")
+         self.ends = w
+         if self.cfmat in ("D", "K", "R", "X"):
+             if self.cfmat in ("D", "K", "R"):
+-                defaults = ["N", 0, "N", "", 0, 0, "N", "N"]
++                defs = ["N", 0, 0, "N", "", 0, 0, "N", "N", "N", 0]
+             else:
+-                defaults = ["N", 0, "N", "", 0, self.games, "N", "N"]
+-            for num, dat in enumerate(defaults):
++                defs = ["N", 0, 0, "N", "", 0, self.games, "N", "N", "N", 0]
++            for num, dat in enumerate(defs):
+                 self.df.loadEntry("T", 0, p+num+1, data=dat)
+             self.pdiff = "N"
+             return "nd"
+@@ -209,17 +217,23 @@ Are you Sure this is what you Want to Do?""", default="no")
+         self.groups = w
+         if self.groups == "N":
+             self.adjust = "N"
+-            self.df.loadEntry(frt, pag, p+1, data="")
+-            self.df.loadEntry(frt, pag, p+2, data=self.adjust)
+-            self.df.loadEntry(frt, pag, p+3, data="")
++            self.df.loadEntry(frt, pag, p+1, data=0)
++            self.df.loadEntry(frt, pag, p+2, data=0)
++            self.df.loadEntry(frt, pag, p+3, data=self.adjust)
+             self.df.loadEntry(frt, pag, p+4, data="")
+-            return "sk4"
++            self.df.loadEntry(frt, pag, p+5, data=0)
++            return "sk5"
+ 
+     def doGrGame(self, frt, pag, r, c, p, i, w):
+         if not w:
+             return "Invalid Game Number"
+         self.grgame = w
+ 
++    def doGrQuant(self, frt, pag, r, c, p, i, w):
++        if not w:
++            return "Invalid Game Number"
++        self.grquant = w
++
+     def doAdjust(self, frt, pag, r, c, p, i, w):
+         self.adjust = w
+         if self.adjust == "N":
+@@ -229,17 +243,23 @@ Are you Sure this is what you Want to Do?""", default="no")
+ 
+     def doDrawn(self, frt, pag, r, c, p, i, w):
+         self.drawn = w
+-        if self.drawn == self.games:
+-            # All drawn games
+-            self.pdiff = "N"
+-            self.df.loadEntry(frt, pag, p+1, data="N")
+-            self.df.loadEntry(frt, pag, p+2, data="N")
+-            return "sk2"
+ 
+     def doDiff(self, frt, pag, r, c, p, i, w):
+         if w == "G" and self.groups == "N":
+             return "Groups Not Enabled"
+         self.pdiff = w
++        if self.groups == "Y":
++            self.df.loadEntry(frt, pag, p+1, data="N")
++            self.df.loadEntry(frt, pag, p+2, data=0)
++            return "sk2"
++
++    def doPoff(self, frt, pag, r, c, p, i, w):
++        if w == "Y" and self.groups == "Y":
++            return "Not With Groups"
++        self.poff = w
++        if w == "N":
++            self.df.loadEntry(frt, pag, p+1, data=0)
++            return "sk1"
+ 
+     def doEnd(self):
+         data = [self.opts["conum"]]
+@@ -258,7 +278,7 @@ Are you Sure this is what you Want to Do?""", default="no")
+                 self.opts["conum"]), ("bcp_code", "=", self.ctype)],
+                 limit=1)
+             if not chk:
+-                dat = [self.opts["conum"], self.ctype, "N", 0, "N", 0,
++                dat = [self.opts["conum"], self.ctype, "N", 0, 0, "N", 0,
+                     "N", 0, 0, 0, "N", 0, 0]
+                 self.sql.insRec("bwlpts", data=dat)
+             self.perr = False
+@@ -268,12 +288,28 @@ Are you Sure this is what you Want to Do?""", default="no")
+             self.doPtsFmt("D", 0)
+             if not self.perr:
+                 self.doPtsFmt("S", 0)
++                if self.poff == "Y":
++                    self.doPtsFmt("Z", 0)
+         elif self.pdiff == "R":
+             for gme in range(1, (self.games + 1)):
+                 if gme <= self.drawn:
+-                    self.doPtsFmt("RD", gme)
++                    self.doPtsFmt("D", gme)
++                else:
++                    self.doPtsFmt("S", gme)
++                if self.perr:
++                    break
++            if not self.perr and self.poff == "Y":
++                self.doPtsFmt("Z", 0)
++        elif self.pdiff == "G":
++            for gme in range(1, (self.games + 1)):
++                if gme <= self.grgame:
++                    if gme <= self.drawn:
++                        self.doPtsFmt("D", gme)
++                    else:
++                        self.doPtsFmt("S", gme)
+                 else:
+-                    self.doPtsFmt("RS", gme)
++                    for grp in range(self.grquant):
++                        self.doPtsFmt("S", gme, grp+1)
+                 if self.perr:
+                     break
+         self.df.setWidget(self.df.mstFrame, state="show")
+@@ -287,9 +323,10 @@ Are you Sure this is what you Want to Do?""", default="no")
+             else:
+                 self.df.focusField("T", 0, 1)
+ 
+-    def doPtsFmt(self, flag=None, prnd=0):
++    def doPtsFmt(self, flag=None, prnd=0, pgrp=0):
+         self.flag = flag
+         self.prnd = prnd
++        self.pgrp = pgrp
+         if not prnd:
+             if flag == "N":
+                 txt = "Scoring Format for All Games"
+@@ -297,50 +334,52 @@ Are you Sure this is what you Want to Do?""", default="no")
+                 txt = "Scoring Format for Drawn Games"
+             elif flag == "S":
+                 txt = "Scoring Format for SvS Games"
++            elif flag == "Z":
++                txt = "Scoring Format for Play-Off"
+         else:
+             txt = "Scoring Format for Round %s" % prnd
++            if pgrp:
++                txt += " Group %s" % pgrp
+         tit = (txt,)
+         r1s = (("Yes", "Y"), ("No", "N"))
+         fld = [
+             [("T",0,0,0),"OUI",1,"Round","",
+                 prnd,"N",None,None,None,("efld",)],
+-            (("T",0,1,0),("IRB",r1s),0,"Skins","",
++            [("T",0,1,0),"OUI",1,"Group","",
++                pgrp,"N",None,None,None,("efld",)],
++            (("T",0,2,0),("IRB",r1s),0,"Skins","",
+                 "N","N",self.doSkins,None,None,None),
+-            (("T",0,2,0),"I@bcp_sends",0,"","",
++            (("T",0,3,0),"I@bcp_sends",0,"","",
+                 0,"N",self.doEndsPerSkin,None,None,("notzero",)),
+-            (("T",0,3,0),("IRB",r1s),0,"Points Only","",
++            (("T",0,4,0),("IRB",r1s),0,"Points Only","",
+                 "N","N",self.doOnly,None,None,None,None,
+                 "Yes means that No Shots are to be captured and that only "\
+                 "Points will be used to determine positions. No means that "\
+                 "Shots and Points are to be captured and used to determine "\
+                 "positions."),
+-            (("T",0,4,0),"I@bcp_e_points",0,"","",
++            (("T",0,5,0),"I@bcp_e_points",0,"","",
+                 0,"N",self.doPoints,None,None,("efld",)),
+-            (("T",0,5,0),"I@bcp_s_points",0,"","",
++            (("T",0,6,0),"I@bcp_s_points",0,"","",
+                 0,"N",None,None,None,("efld",)),
+-            (("T",0,6,0),"I@bcp_g_points",0,"","",
++            (("T",0,7,0),"I@bcp_g_points",0,"","",
+                 0,"N",None,None,None,("efld",)),
+-            (("T",0,7,0),("IRB",r1s),0,"Bonus Points","",
++            (("T",0,8,0),("IRB",r1s),0,"Bonus Points","",
+                 "N","N",self.doBonus,None,None,None),
+-            (("T",0,8,0),"I@bcp_win_by",0,"","",
++            (("T",0,9,0),"I@bcp_win_by",0,"","",
+                 0,"N",None,None,None,("efld",)),
+-            (("T",0,9,0),"I@bcp_lose_by",0,"","",
++            (("T",0,10,0),"I@bcp_lose_by",0,"","",
+                 0,"N",None,None,None,("efld",))]
+         but = (("Quit", None, self.doPExit,1,None,None),)
+         tnd = ((self.doPEnd,"y"),)
+         txt = (self.doPExit,)
+         self.pf = TartanDialog(self.opts["mf"], tops=True, title=tit,
+             eflds=fld, butt=but, tend=tnd, txit=txt, focus=False)
+-        if self.flag in ("D", "S", "N"):
+-            ptype = self.flag
+-        elif self.flag[1] == "D":
+-            ptype = "D"
+-        else:
+-            ptype = "S"
++        if self.flag in ("D", "S", "N", "Z"):
++            self.ptype = self.flag
+         acc = self.sql.getRec("bwlpts", where=[("bcp_cono",
+             "=", self.opts["conum"]), ("bcp_code", "=", self.ctype),
+-            ("bcp_ptyp", "=", ptype), ("bcp_round", "=", self.prnd)],
+-            limit=1)
++            ("bcp_ptyp", "=", self.ptype), ("bcp_round", "=", self.prnd),
++            ("bcp_group", "=", self.pgrp)], limit=1)
+         if acc:
+             self.newpts = False
+             for num, dat in enumerate(acc[3:-1]):
+@@ -372,16 +411,15 @@ Are you Sure this is what you Want to Do?""", default="no")
+         if w == "N":
+             self.pf.loadEntry(frt, pag, p+1, data=0)
+             self.pf.loadEntry(frt, pag, p+2, data=0)
+-            return "nd"
++            return "sk2"
+ 
+     def doPEnd(self):
+-        if self.flag in ("D", "S", "N"):
+-            ptype = self.flag
+-        elif self.flag[1] == "D":
+-            ptype = "D"
+-        else:
+-            ptype = "S"
+-        data = [self.opts["conum"], self.ctype, ptype]
++        if not self.newpts:
++            self.sql.delRec("bwlpts", where=[("bcp_cono",
++                "=", self.opts["conum"]), ("bcp_code", "=", self.ctype),
++                ("bcp_ptyp", "=", self.ptype), ("bcp_round", "=", self.prnd),
++                ("bcp_group", "=", self.pgrp)])
++        data = [self.opts["conum"], self.ctype, self.ptype]
+         data.extend(self.pf.t_work[0][0])
+         self.sql.insRec("bwlpts", data=data)
+         self.pf.closeProcess()
+diff --git a/bwl/bc2050.py b/bwl/bc2050.py
+index 96c8bb9..bbf2b2b 100644
+--- a/bwl/bc2050.py
++++ b/bwl/bc2050.py
+@@ -118,7 +118,7 @@ class bc2050(object):
+                 "with Home skips so that Visitors are Not Drawn against "\
+                 "each other."),
+             (("T",0,4,0),"IUI",1,"Number of Groups","",
+-                0,"N",self.doGrpNum,None,None,("in", (1, 2, 3))),
++                0,"N",self.doGrpQty,None,None,("in", (1, 2, 3))),
+             (("T",0,5,0),("IRB",r1s),0,"Group per Green","",
+                 "N","N",self.doGrpGrn,None,None,None,None,"Select Whether "\
+                     "to Allocate Groups to Greens."),
+@@ -266,6 +266,7 @@ class bc2050(object):
+         self.ends = bwltyp[self.sql.bwltyp_col.index("bct_ends")]
+         self.groups = bwltyp[self.sql.bwltyp_col.index("bct_groups")]
+         self.grgame = bwltyp[self.sql.bwltyp_col.index("bct_grgame")]
++        self.grquant = bwltyp[self.sql.bwltyp_col.index("bct_grquant")]
+         self.adjust = bwltyp[self.sql.bwltyp_col.index("bct_adjust")]
+         expunge = bwltyp[self.sql.bwltyp_col.index("bct_expunge")].split(",")
+         self.expunge = []
+@@ -275,6 +276,8 @@ class bc2050(object):
+         self.strict = bwltyp[self.sql.bwltyp_col.index("bct_strict")]
+         self.percent = bwltyp[self.sql.bwltyp_col.index("bct_percent")]
+         self.pdiff = bwltyp[self.sql.bwltyp_col.index("bct_pdiff")]
++        self.ppoff = bwltyp[self.sql.bwltyp_col.index("bct_ppoff")]
++        self.pquan = bwltyp[self.sql.bwltyp_col.index("bct_pquan")]
+         if self.cfmat in ("T", "X"):
+             # Tournament and Teams
+             gme = self.sql.getRec("bwlgme", cols=["max(bcg_game)"],
+@@ -629,10 +632,11 @@ class bc2050(object):
+                 self.grpsel = True
+             self.hapair = "N"
+             self.df.loadEntry(frt, pag, p+1, data="N")
+-            if self.groups == "Y" and self.game == self.games:
+-                return "sk2"
+-            elif self.grpsel:
++            if self.grpsel:
++                self.df.loadEntry(frt, pag, p+2, data=self.grquant)
+                 return "sk1"
++            elif self.groups == "Y" and self.game == self.games:
++                return "sk2"
+             else:
+                 return "sk3"
+ 
+@@ -643,7 +647,7 @@ class bc2050(object):
+         if not self.grpsel:
+             return "sk2"
+ 
+-    def doGrpNum(self, frt, pag, r, c, p, i, w):
++    def doGrpQty(self, frt, pag, r, c, p, i, w):
+         if not w:
+             return "Invalid Number, Must Be One or More"
+         if w == 1:
+@@ -652,11 +656,10 @@ class bc2050(object):
+             if ok == "no":
+                 return "rf"
+         self.grpnum = w
+-        self.grpsiz = []
++        self.grpsiz = [0] * w
+         tit = ("Group Sizes",)
+         fld = []
+         gs = self.totskp // w
+-        self.ms = ((self.games - self.game) + 1) * 2
+         for x in range(self.grpnum):
+             grp = x + 1
+             fld.append((("T",0,x,0),"IUI",2,"Skips in Group %s" % grp,"",
+@@ -670,14 +673,16 @@ class bc2050(object):
+         self.df.enableButtonsTags(state=state)
+         if not self.grpsiz:
+             return "rf"
+-        return "sk1"
++        if self.game != self.games:
++            return "sk1"
+ 
+     def doGrpSiz(self, frt, pag, r, c, p, i, w):
+         if w % 2:
+             return "Invalid Size"
+-        if w < self.ms:
++        ms = ((self.games - self.game) + 1) * 2
++        if w < ms:
+             return "Invalid Size"
+-        self.grpsiz.append(w)
++        self.grpsiz[i] = w
+         if c == (self.grpnum - 1):
+             dat = self.totskp - sum(self.grpsiz)
+             self.gs.loadEntry(frt, pag, p+1, data=dat)
+@@ -771,9 +776,9 @@ To Default to 7 Rinks enter the Green Code followd by 7 e.g. A7 or A1234567"""
+             int(self.totskp / 2))
+         if err:
+             return err
+-        grns = w.split(",")
++        grns = list(self.greens.keys())
+         for grn in grns:
+-            if grn not in self.agreen:
++            if grn[0] not in self.agreen:
+                 return "Invalid Green %s" % grn
+         for x in range(1, 5):
+             # Up to 4 greens allowed
+@@ -1044,28 +1049,41 @@ To Default to 7 Rinks enter the Green Code followd by 7 e.g. A7 or A1234567"""
+             order="bcg_group")
+         self.skips = []
+         for grp in groups:
++            pos = 0
+             chk = self.sql.getRec("bwlgme", cols=["bcg_scod",
+                 "sum(bcg_a_points) as pts", "sum(bcg_a_sagt) as agt",
+-                "sum(bcg_a_sfor - bcg_a_sagt) as diff"],
+-                where=[("bcg_cono", "=", self.opts["conum"]), ("bcg_ccod", "=",
+-                self.ccod), ("bcg_group", "in", (0, grp[0]))],
++                "sum(bcg_a_sfor - bcg_a_sagt) as diff"], where=[
++                ("bcg_cono", "=", self.opts["conum"]),
++                ("bcg_ccod", "=", self.ccod),
++                ("bcg_group", "in", (0, grp[0]))],
+                 group="bcg_scod", order="pts desc, diff desc, agt asc")
+-            if self.strict != "X" and (
+-                    self.strict == "Y" or self.game == self.games):
++            if self.strict != "X" and (self.strict == "Y" or \
++                                    self.game == self.games):
+                 # Straight Strength versus Strength
++                pos = 0
++                ppp = self.pquan // 2
+                 for x in range(0, len(chk), 2):
+                     self.skips.extend([chk[x][0], chk[x + 1][0]])
+-                continue
+-            fini = False
+-            self.lock = []
+-            for x in range(100):
+-                if x == 99:
+-                    self.lock = []
+-                    fini = True
+-                err = self.doStrength(chk, fini)
+-                if not err:
+-                    break
+-                self.doClash(chk, err[-1])
++                    if self.ppoff == "Y" and self.game == self.games:
++                        pos += 1
++                        if pos > ppp:
++                            pos = ppp + 1
++                        self.sql.updRec("bwlgme", cols=["bcg_seed"],
++                            data=[pos], where=[("bcg_cono", "=",
++                            self.opts["conum"]), ("bcg_ccod", "=",
++                            self.ccod), ("bcg_scod", "in", (chk[x][0],
++                            chk[x+1][0]))])
++            else:
++                fini = False
++                self.lock = []
++                for x in range(100):
++                    if x == 99:
++                        self.lock = []
++                        fini = True
++                    err = self.doStrength(chk, fini)
++                    if not err:
++                        break
++                    self.doClash(chk, err[-1])
+         return True
+ 
+     def doStrength(self, chk, fini):
+@@ -2050,12 +2068,7 @@ To Default to 7 Rinks enter the Green Code followd by 7 e.g. A7 or A1234567"""
+                 return self.getSkip(skip[0], skip[2])
+             else:
+                 return self.getSkip(skip[1], skip[2])
+-        col = [
+-            "bcg_scod",
+-            "bcg_ocod",
+-            "bcg_sfor",
+-            "bcg_sagt",
+-            "bcg_seed"]
++        col = ["bcg_scod", "bcg_ocod", "bcg_sfor", "bcg_sagt", "bcg_seed"]
+         whr = [
+             ("bcg_cono", "=", self.opts["conum"]),
+             ("bcg_ccod", "=", self.ccod),
+@@ -2243,21 +2256,21 @@ To Default to 7 Rinks enter the Green Code followd by 7 e.g. A7 or A1234567"""
+             if not gme:
+                 return
+             for g in gme:
+-                recs.append([g[2], g[6], g[7]])
++                recs.append([g[2], g[6], g[7], g[8]])
+         else:
+             recs = self.sql.getRec("bwlgme", cols=["bcg_scod", "bcg_ocod",
+-                "bcg_rink"], where=[("bcg_cono", "=", self.opts["conum"]),
+-                ("bcg_ccod", "=", self.ccod), ("bcg_game", "=", self.game)],
+-                order="bcg_rink")
+-        pts = getPtsRec(self.sql, self.opts["conum"], self.ccod,
+-            self.ctyp, self.game)
+-        if not pts:
+-            showError(self.opts["mf"].window, "Error",
+-                "Cannot Find Points Record (%s)" % self.ctyp)
+-            self.doExit()
+-        skins = pts[self.sql.bwlpts_col.index("bcp_skins")]
+-        sends = pts[self.sql.bwlpts_col.index("bcp_sends")]
++                "bcg_rink", "bcg_group"], where=[("bcg_cono", "=",
++                self.opts["conum"]), ("bcg_ccod", "=", self.ccod),
++                ("bcg_game", "=", self.game)], order="bcg_rink")
+         for rec in recs:
++            pts = getPtsRec(self.sql, self.opts["conum"], self.ccod,
++                self.ctyp, self.game, rec[3])
++            if not pts:
++                showError(self.opts["mf"].window, "Error",
++                    "Cannot Find Points Record (%s)" % self.ctyp)
++                self.doExit()
++            skins = pts[self.sql.bwlpts_col.index("bcp_skins")]
++            sends = pts[self.sql.bwlpts_col.index("bcp_sends")]
+             if rec[0] in chk:
+                 continue
+             if self.cfmat == "R" and (rec[0] > 900000 or rec[1] > 900000):
+diff --git a/bwl/bc2060.py b/bwl/bc2060.py
+index 5b59cad..f311e48 100644
+--- a/bwl/bc2060.py
++++ b/bwl/bc2060.py
+@@ -475,21 +475,21 @@ class bc2060(object):
+ 
+     def printCards(self):
+         recs = []
+-        pts = getPtsRec(self.sql, self.opts["conum"], self.ccod,
+-            self.ctyp, self.game)
+-        if not pts:
+-            showError(self.opts["mf"].window, "Error",
+-                "Cannot Find Points Record (%s)" % self.ctyp)
+-            self.doQuit()
+-        skins = pts[self.sql.bwlpts_col.index("bcp_skins")]
+-        sends = pts[self.sql.bwlpts_col.index("bcp_sends")]
+         recs = self.sql.getRec("bwlgme", cols=["bcg_scod", "bcg_ocod",
+-            "bcg_rink"], where=[("bcg_cono", "=", self.opts["conum"]),
+-            ("bcg_ccod", "=", self.ccod), ("bcg_game", "=", self.game)],
+-            order="bcg_rink")
++            "bcg_rink", "bcg_group"], where=[("bcg_cono", "=",
++            self.opts["conum"]), ("bcg_ccod", "=", self.ccod),
++            ("bcg_game", "=", self.game)], order="bcg_rink")
+         chk = []
+         skips = []
+         for rec in recs:
++            pts = getPtsRec(self.sql, self.opts["conum"], self.ccod,
++                self.ctyp, self.game, rec[3])
++            if not pts:
++                showError(self.opts["mf"].window, "Error",
++                    "Cannot Find Points Record (%s)" % self.ctyp)
++                self.doQuit()
++            skins = pts[self.sql.bwlpts_col.index("bcp_skins")]
++            sends = pts[self.sql.bwlpts_col.index("bcp_sends")]
+             if rec[0] in chk:
+                 continue
+             skp = self.sql.getRec("bwltab", cols=["btb_tab",
+diff --git a/bwl/bc2070.py b/bwl/bc2070.py
+index 2af9e65..109a438 100644
+--- a/bwl/bc2070.py
++++ b/bwl/bc2070.py
+@@ -129,7 +129,7 @@ class bc2070(object):
+         self.df.loadEntry(frt, pag, p + 1, data=com[0])
+         if not self.code:
+             bwltyp = [self.opts["conum"], 0, "KO", "K", 1, 0, 21,
+-                "N", 0, "N", "", 0, 0, "N", "N", ""]
++                "N", 0, "N", "", 0, 0, "N", "N", "N", 0, ""]
+         else:
+             bwltyp = self.sql.getRec("bwltyp", where=[("bct_cono", "=",
+                 self.opts["conum"]), ("bct_code", "=", com[1])], limit=1)
+@@ -158,15 +158,18 @@ class bc2070(object):
+         else:
+             self.games = bwltyp[self.sql.bwltyp_col.index("bct_games")]
+         self.ends = bwltyp[self.sql.bwltyp_col.index("bct_ends")]
++        self.pdiff = bwltyp[self.sql.bwltyp_col.index("bct_pdiff")]
++        self.ppoff = bwltyp[self.sql.bwltyp_col.index("bct_ppoff")]
++        self.pquan = bwltyp[self.sql.bwltyp_col.index("bct_pquan")]
+         chk = self.sql.getRec("bwlgme", cols=["bcg_game",
+             "sum(bcg_sfor)", "sum(bcg_sagt)", "sum(bcg_points)"],
+             where=[("bcg_cono", "=", self.opts["conum"]), ("bcg_ccod", "=",
+             self.ccod), ("bcg_aflag", "in", ("", "D"))],
+             group="bcg_game", order="bcg_game")
+         for game in chk:
+-            self.gcod = game[0]
++            self.rcod = game[0]
+             if not game[1] and not game[2] and not game[3]:
+-                self.df.loadEntry(frt, pag, p + 2, data=self.gcod)
++                self.df.loadEntry(frt, pag, p + 2, data=self.rcod)
+                 break
+         self.df.loadEntry(frt, pag, p + 3, data=self.ends)
+ 
+@@ -180,25 +183,8 @@ class bc2070(object):
+         for ck in chk:
+             if not ck[0] and not ck[1]:
+                 return "Invalid Game Number, Not Yet Drawn"
+-        self.gcod = w
+-        pts = getPtsRec(self.sql, self.opts["conum"], self.ccod,
+-            self.code, self.gcod)
+-        if not pts:
+-            showError(self.opts["mf"].window, "Error",
+-                "Cannot Find Points Record (%s)" % self.code)
+-            self.doQuit()
+-        self.skins = pts[self.sql.bwlpts_col.index("bcp_skins")]
+-        self.sends = pts[self.sql.bwlpts_col.index("bcp_sends")]
+-        self.ponly = pts[self.sql.bwlpts_col.index("bcp_p_only")]
+-        self.epts = pts[self.sql.bwlpts_col.index("bcp_e_points")]
+-        self.spts = pts[self.sql.bwlpts_col.index("bcp_s_points")]
+-        self.gpts = pts[self.sql.bwlpts_col.index("bcp_g_points")]
+-        self.bpts = pts[self.sql.bwlpts_col.index("bcp_bonus")]
+-        dif = pts[self.sql.bwlpts_col.index("bcp_win_by")]
+-        self.win_by = [dif, dif * -1]
+-        dif = pts[self.sql.bwlpts_col.index("bcp_lose_by")]
+-        self.lose_by = [dif, dif * -1]
+-        if self.gcod != self.games:
++        self.rcod = w
++        if self.rcod != self.games:
+             col = [
+                 "bcg_game",
+                 "bcg_type",
+@@ -208,7 +194,7 @@ class bc2070(object):
+             whr = [
+                 ("bcg_cono", "=", self.opts["conum"]),
+                 ("bcg_ccod", "=", self.ccod),
+-                ("bcg_game", ">", self.gcod)]
++                ("bcg_game", ">", self.rcod)]
+             drwn = self.sql.getRec("bwlgme", cols=col, where=whr,
+                 group="bcg_game, bcg_type", order="bcg_game")
+             drawn = []
+@@ -253,7 +239,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+                     return "rf"
+                 col = ["bcg_date", "bcg_ocod", "bcg_rink"]
+                 dat = [0, 0, ""]
+-                if self.groups == "Y" and self.gcod == self.grgame:
++                if self.groups == "Y" and self.rcod == self.grgame:
+                     col.append("bcg_group")
+                     dat.append(0)
+                 col.extend(["bcg_sfor", "bcg_sagt", "bcg_points",
+@@ -273,7 +259,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+                 "bcg_cono = %s and bcg_ccod = %s and bcg_game = %s "\
+                 "group by bcg_rink having sum(bcg_points) = 0 "\
+                 "order by bcg_scod" % (self.opts["conum"], self.ccod,
+-                self.gcod)
++                self.rcod)
+             skps = self.sql.sqlRec(state)
+             data = []
+             for skp in skps:
+@@ -289,26 +275,18 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+                 "retn":   "D"}
+ 
+     def doEndsFin(self, frt, pag, r, c, p, i, w):
++        self.totend = w
+         if w != self.ends:
+-            skp = self.sql.getRec("bwlent", cols=["count(*)"],
+-                where=[("bce_cono", "=", self.opts["conum"]),
+-                ("bce_ccod", "=", self.ccod)], limit=1)[0]
+-            chk = self.sql.getRec("bwlgme", cols=["sum(bcg_points)"],
++            skps = self.sql.getRec("bwlgme",
++                cols=["bcg_scod", "bcg_sfor", "bcg_sagt", "bcg_points"],
+                 where=[("bcg_cono", "=", self.opts["conum"]),
+-                ("bcg_ccod", "=", self.ccod), ("bcg_game", "=", self.gcod)],
+-                limit=1)
+-            tot = 0
+-            if self.epts:
+-                tot += (self.epts * self.ends)
+-            if self.spts:
+-                tot += self.spts * int(self.ends / self.sends)
+-            if self.gpts:
+-                tot += self.gpts
+-            if self.bpts == "Y":
+-                tot += 1
+-            if self.skins == "Y" and self.gcod <= self.sends:
+-                tot += self.ends * self.spts
+-            if (tot * (skp // 2)) == chk[0]:
++                ("bcg_ccod", "=", self.ccod), ("bcg_game", "=", self.rcod)])
++            done = True
++            for skp in skps:
++                if not skp[1] and not skp[2] and not skp[3]:
++                    done = False
++                    break
++            if done:
+                 return "All Results Already Captured"
+             if not w:
+                 but = (("Exit",1),("Skipped",2),("Abandoned",3))
+@@ -320,7 +298,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+                     self.sql.updRec("bwlgme", cols=["bcg_aflag"], data=["S"],
+                         where=[("bcg_cono", "=", self.opts["conum"]),
+                         ("bcg_ccod", "=", self.ccod), ("bcg_game", "=",
+-                        self.gcod)])
++                        self.rcod)])
+                 elif ok == 3:
+                     self.sql.updRec("bwlgme", cols=["bcg_ocod", "bcg_rink",
+                         "bcg_sfor", "bcg_sagt", "bcg_points",
+@@ -328,10 +306,9 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+                         "bcg_aflag"], data=[0, "", 0, 0, 0, 0, 0, 0, "A"],
+                         where=[("bcg_cono", "=", self.opts["conum"]),
+                         ("bcg_ccod", "=", self.ccod), ("bcg_game", "=",
+-                        self.gcod)])
++                        self.rcod)])
+                 self.opts["mf"].dbm.commitDbase()
+                 return "xt"
+-
+             ok = askQuestion(self.opts["mf"].body, head="Shortened",
+                 mess="Was This Game Shortened?", default="no")
+             if ok == "no":
+@@ -341,13 +318,6 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+                     mess="Must Bonus Points Still be Awarded?", default="no")
+                 if ok == "no":
+                     self.bpts = "N"
+-        self.totpts = (w * self.epts) + self.gpts
+-        if self.skins == "Y":
+-            self.totpts = self.totpts + (int(w / self.sends) * self.spts)
+-        if self.bpts == "Y":
+-            self.maxpts = float(ASD(self.totpts) + ASD(1))
+-        else:
+-            self.maxpts = self.totpts
+ 
+     def doSkpCod(self, frt, pag, r, c, p, i, w):
+         if w == 999999 and self.cfmat == "T":
+@@ -359,12 +329,44 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+             self.opts["mf"].dbm.commitDbase()
+             return "xt"
+         chk = self.sql.getRec(tables=["bwlgme", "bwltab"], cols=["btb_surname",
+-            "btb_names", "bcg_ocod", "bcg_sfor", "bcg_sagt", "bcg_points"],
+-            where=[("bcg_cono", "=", self.opts["conum"]), ("bcg_ccod", "=",
+-            self.ccod), ("bcg_scod", "=", w), ("bcg_game", "=", self.gcod),
++            "btb_names", "bcg_ocod", "bcg_sfor", "bcg_sagt", "bcg_points",
++            "bcg_group", "bcg_seed"], where=[("bcg_cono", "=",
++            self.opts["conum"]), ("bcg_ccod", "=", self.ccod),
++            ("bcg_scod", "=", w), ("bcg_game", "=", self.rcod),
+             ("btb_tab=bcg_scod",)], limit=1)
+         if not chk:
+             return "Invalid Skip Code"
++        # Get Points Record
++        if self.ppoff == "Y" and chk[7] and chk[7] <= (self.pquan // 2):
++            pts = self.sql.getRec("bwlpts", where=[("bcp_cono", "=",
++                self.opts["conum"]), ("bcp_code", "=", self.code),
++                ("bcp_ptyp", "=", "Z")], limit=1)
++        else:
++            pts = getPtsRec(self.sql, self.opts["conum"], self.ccod,
++                self.code, self.rcod, chk[6])
++        if not pts:
++            showError(self.opts["mf"].window, "Error",
++                "Cannot Find Points Record (%s)" % self.code)
++            self.doQuit()
++        self.skins = pts[self.sql.bwlpts_col.index("bcp_skins")]
++        self.sends = pts[self.sql.bwlpts_col.index("bcp_sends")]
++        self.ponly = pts[self.sql.bwlpts_col.index("bcp_p_only")]
++        self.epts = pts[self.sql.bwlpts_col.index("bcp_e_points")]
++        self.spts = pts[self.sql.bwlpts_col.index("bcp_s_points")]
++        self.gpts = pts[self.sql.bwlpts_col.index("bcp_g_points")]
++        self.bpts = pts[self.sql.bwlpts_col.index("bcp_bonus")]
++        dif = pts[self.sql.bwlpts_col.index("bcp_win_by")]
++        self.win_by = [dif, dif * -1]
++        dif = pts[self.sql.bwlpts_col.index("bcp_lose_by")]
++        self.lose_by = [dif, dif * -1]
++        # Get Totals
++        self.totpts = (self.totend * self.epts) + self.gpts
++        if self.skins == "Y":
++            self.totpts = self.totpts + (int(w / self.sends) * self.spts)
++        if self.bpts == "Y":
++            self.maxpts = float(ASD(self.totpts) + ASD(1))
++        else:
++            self.maxpts = self.totpts
+         if chk[3] or chk[4] or chk[5]:
+             mess = "This Card Has Already Been Entered, Re-Enter?"
+             if self.ponly == "Y":
+@@ -409,7 +411,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+                 cols=["btb_surname", "btb_names", "bcg_sfor",
+                 "bcg_sagt", "bcg_points"], where=[("bcg_cono",
+                 "=", self.opts["conum"]), ("bcg_ccod", "=", self.ccod),
+-                ("bcg_scod", "=", self.opp), ("bcg_game", "=", self.gcod),
++                ("bcg_scod", "=", self.opp), ("bcg_game", "=", self.rcod),
+                 ("btb_tab=bcg_scod",)], limit=1)
+         if chk[1]:
+             name = "%s, %s" % tuple(chk[:2])
+@@ -431,7 +433,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+         recs = self.sql.getRec("bwlgme", cols=["bcg_scod", "bcg_ocod",
+             "bcg_a_sfor", "bcg_a_sagt", "bcg_a_points"], where=[("bcg_cono",
+             "=", self.opts["conum"]), ("bcg_ccod","=",self.ccod),
+-            ("bcg_game", "=", self.gcod)])
++            ("bcg_game", "=", self.rcod)])
+         done = []
+         for rec in recs:
+             if rec[0] in done:
+@@ -484,7 +486,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+             whr = [
+                 ("bcg_cono", "=", self.opts["conum"]),
+                 ("bcg_ccod", "=", self.ccod),
+-                ("bcg_game", "=", self.gcod),
++                ("bcg_game", "=", self.rcod),
+                 ("bcg_scod", "=", rec[0])]
+             dat = [efor, eagt, pfor]
+             dat.append(float(ASD(rec[2]) + ASD(efor)))
+@@ -494,7 +496,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+             whr = [
+                 ("bcg_cono", "=", self.opts["conum"]),
+                 ("bcg_ccod", "=", self.ccod),
+-                ("bcg_game", "=", self.gcod),
++                ("bcg_game", "=", self.rcod),
+                 ("bcg_scod", "=", rec[1])]
+             dat = [eagt, efor, pagt]
+             dat.append(float(ASD(rec[2]) + ASD(eagt)))
+@@ -510,7 +512,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+                 self.df.loadEntry(frt, pag, p + 1, data=0)
+                 return "sk1"
+             if not self.s_for or (not self.totpts and self.bpts != "Y"):
+-                self.p_for = w
++                self.p_for = 0
+                 self.df.loadEntry(frt, pag, p + 1, data=0)
+                 return "sk1"
+         else:
+@@ -520,7 +522,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+                 self.df.loadEntry(frt, pag, p + 1, data=0)
+                 return "sk1"
+             if not self.s_agt or (not self.totpts and self.bpts != "Y"):
+-                self.p_agt = w
++                self.p_agt = 0
+                 self.df.loadEntry(frt, pag, p + 1, data=0)
+                 return "sk1"
+             self.mpts = self.totpts
+@@ -592,7 +594,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+             whr = [
+                 ("bcg_cono", "=", self.opts["conum"]),
+                 ("bcg_ccod", "=", self.ccod),
+-                ("bcg_game", "=", self.gcod)]
++                ("bcg_game", "=", self.rcod)]
+             w = whr[:]
+             w.append(("bcg_scod", "=", self.skp))
+             self.sql.updRec("bwlgme", cols=col, data=[self.s_for, self.s_agt,
+@@ -625,14 +627,10 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+         whr = [
+             ("bcg_cono", "=", self.opts["conum"]),
+             ("bcg_ccod", "=", self.ccod),
+-            ("bcg_game", "=", self.gcod)]
+-        if self.ponly == "Y":
+-            whr.append(("bcg_points", ">", 0))
+-        else:
+-            whr.append(("(", "bcg_sfor", ">", 0, "or",
+-                "bcg_sagt", ">", 0, ")"))
+-        recs = self.sql.getRec("bwlgme", cols=["bcg_scod", "bcg_ocod"],
+-            where=whr, order="bcg_scod")
++            ("bcg_game", "=", self.rcod)]
++        recs = self.sql.getRec("bwlgme", cols=["bcg_scod", "bcg_ocod",
++            "bcg_group", "bcg_sfor", "bcg_sagt", "bcg_points"], where=whr,
++            order="bcg_scod")
+         if not recs:
+             return True
+         self.df.clearFrame("C", 0)
+@@ -642,6 +640,17 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+         for rec in recs:
+             if rec[0] in skips:
+                 continue
++            pts = getPtsRec(self.sql, self.opts["conum"], self.ccod,
++                self.code, self.rcod, rec[2])
++            if not pts:
++                showError(self.opts["mf"].window, "Error",
++                    "Cannot Find Points Record (%s)" % self.code)
++                self.doQuit()
++            ponly = pts[self.sql.bwlpts_col.index("bcp_p_only")]
++            if ponly == "Y" and not rec[5]:
++                continue
++            if ponly == "N" and not rec[3] and not rec[4]:
++                continue
+             skips.extend(rec)
+             col = [
+                 "btb_surname", "btb_names",
+@@ -649,7 +658,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+             skp = self.sql.getRec(tables=["bwlgme", "bwltab"],
+                 cols=col, where=[("bcg_cono", "=", self.opts["conum"]),
+                 ("bcg_ccod", "=", self.ccod), ("bcg_scod", "=", rec[0]),
+-                ("bcg_game", "=", self.gcod), ("btb_tab=bcg_scod",)], limit=1)
++                ("bcg_game", "=", self.rcod), ("btb_tab=bcg_scod",)], limit=1)
+             idx = seq * 8
+             self.df.loadEntry("C", 0, idx, data=rec[0])
+             if skp[1]:
+@@ -657,7 +666,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+             else:
+                 name = skp[0]
+             self.df.loadEntry("C", 0, idx + 1, data=name)
+-            if self.ponly == "N":
++            if ponly == "N":
+                 self.df.loadEntry("C", 0, idx + 2, data=skp[2])
+             self.df.loadEntry("C", 0, idx + 3, data=skp[4])
+             if self.cfmat in ("D", "K"):
+@@ -669,7 +678,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+                 opp = self.sql.getRec(tables=["bwlgme", "bwltab"],
+                     cols=col, where=[("bcg_cono", "=", self.opts["conum"]),
+                     ("bcg_ccod", "=", self.ccod), ("bcg_scod", "=", rec[1]),
+-                    ("bcg_game", "=", self.gcod), ("btb_tab=bcg_scod",)],
++                    ("bcg_game", "=", self.rcod), ("btb_tab=bcg_scod",)],
+                     limit=1)
+             self.df.loadEntry("C", 0, idx + 4, data=rec[1])
+             if opp[1]:
+@@ -677,7 +686,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+             else:
+                 name = opp[0]
+             self.df.loadEntry("C", 0, idx + 5, data=name)
+-            if self.ponly == "N":
++            if ponly == "N":
+                 self.df.loadEntry("C", 0, idx + 6, data=opp[2])
+             self.df.loadEntry("C", 0, idx + 7, data=opp[4])
+             self.df.advanceLine(0)
+@@ -687,29 +696,30 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+     def doExit(self):
+         if self.df.frt == "C" and self.df.col != 1:
+             msc = []
++            fnd = []
+             chk = self.sql.getRec("bwlgme", where=[("bcg_cono", "=",
+-                self.opts["conum"]), ("bcg_ccod", "=", self.ccod), ("bcg_game",
+-                "=", self.gcod), ("bcg_aflag", "in", ("", "D"))])
++                self.opts["conum"]), ("bcg_ccod", "=", self.ccod),
++                ("bcg_game", "=", self.rcod), ("bcg_aflag", "in", ("", "D"))])
+             for c in chk:
+                 scod = c[self.sql.bwlgme_col.index("bcg_scod")]
+                 ocod = c[self.sql.bwlgme_col.index("bcg_ocod")]
+                 if scod > 900000 or ocod > 900000:
+                     continue
+-                if self.ponly == "Y":
+-                    fors = c[self.sql.bwlgme_col.index("bcg_points")]
+-                    agts = self.sql.getRec("bwlgme",
+-                        cols=["bcg_points"], where=[("bcg_cono", "=",
+-                        self.opts["conum"]), ("bcg_ccod", "=", self.ccod),
+-                        ("bcg_game", "=", self.gcod), ("bcg_scod",
+-                        "=", ocod)], limit=1)[0]
+-                else:
+-                    fors = c[self.sql.bwlgme_col.index("bcg_sfor")]
+-                    agts = c[self.sql.bwlgme_col.index("bcg_sagt")]
+-                if not fors and not agts:
++                if scod in fnd:
++                    continue
++                ptsf = c[self.sql.bwlgme_col.index("bcg_points")]
++                ptsa = self.sql.getRec("bwlgme", cols=["bcg_points"],
++                    where=[("bcg_cono", "=", self.opts["conum"]),
++                    ("bcg_ccod", "=", self.ccod), ("bcg_game", "=",
++                    self.rcod), ("bcg_scod", "=", ocod)], limit=1)[0]
++                fors = c[self.sql.bwlgme_col.index("bcg_sfor")]
++                agts = c[self.sql.bwlgme_col.index("bcg_sagt")]
++                if not ptsf and not ptsa and not fors and not agts:
+                     if self.cfmat in ("D", "K"):
+                         msc.append([scod, ocod])
+                     else:
+                         msc.append(c[self.sql.bwlgme_col.index("bcg_rink")])
++                fnd.extend([scod, ocod])
+             if msc:
+                 if self.cfmat in ("D", "K"):
+                     showError(self.opts["mf"].body, "Error", "The Following "\
+@@ -722,16 +732,16 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+                         "Rinks Still Need to be Captured.\n\n%s" % txt)
+                     self.df.focusField(self.df.frt, self.df.pag, self.df.col)
+                 return
+-            if self.cfmat in ("D", "K") and self.gcod != self.games:
++            if self.cfmat in ("D", "K") and self.rcod != self.games:
+                 # Delete Next Round's Records
+                 whr = [
+                     ("bcg_cono", "=", self.opts["conum"]),
+                     ("bcg_ccod", "=", self.ccod)]
+                 w = whr[:]
+-                w.append(("bcg_game", ">", self.gcod))
++                w.append(("bcg_game", ">", self.rcod))
+                 self.sql.delRec("bwlgme", where=w)
+                 # Create Next Round's Records
+-                whr.append(("bcg_game", "=", self.gcod))
++                whr.append(("bcg_game", "=", self.rcod))
+                 odr = "bcg_group, bcg_pair, bcg_scod"
+                 g = self.sql.bwlgme_col
+                 for grp in range(1, 3):
+@@ -770,7 +780,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+                         else:
+                             pl2 = opp2
+                         dat = [self.opts["conum"], self.ccod, pl1,
+-                            self.gcod + 1, "D", 0, pl2, "", grp, 0,
++                            self.rcod + 1, "D", 0, pl2, "", grp, 0,
+                             0, 0.0, 0, 0, 0.0, "", 0, pair]
+                         self.sql.insRec("bwlgme", data=dat)
+                     if len(recs) == 1:
+@@ -784,7 +794,7 @@ Do You Still Want to Continue?""" % (text, word, plural, text), default="no")
+         whr = [
+             ("bcg_cono", "=", self.opts["conum"]),
+             ("bcg_ccod", "=", self.ccod),
+-            ("bcg_game", "=", self.gcod),
++            ("bcg_game", "=", self.rcod),
+             ("bcg_scod", "<", 900000),
+             ("bcg_ocod", "<", 900000),
+             ("bcg_sfor=0 and bcg_sagt=0",)]
+diff --git a/bwl/bc3080.py b/bwl/bc3080.py
+index 401cf99..3b15b1c 100644
+--- a/bwl/bc3080.py
++++ b/bwl/bc3080.py
+@@ -173,7 +173,7 @@ Only 1 trial end per game and burnt ends must be re-played."""),
+                 new.append(r)
+             elif not r[3]:
+                 new.append(r)
+-            elif r != chk[-1] and chk[n+1][2] == r[2] and chk[n+1][4:] == r[4:]:
++            elif r != chk[-1] and chk[n+1][2] == r[2] and chk[n+1][5:] == r[5:]:
+                 rnd.append(r[3])
+             elif rnd:
+                 rnd.append(r[3])
+@@ -185,9 +185,10 @@ Only 1 trial end per game and burnt ends must be re-played."""),
+         for n, r in enumerate(new):
+             if n and flg == "N":
+                 continue
+-            ptyp = "%s%s" % (
++            ptyp = "%s%s%s" % (
+                 r[self.sql.bwlpts_col.index("bcp_ptyp")],
+-                r[self.sql.bwlpts_col.index("bcp_round")])
++                r[self.sql.bwlpts_col.index("bcp_round")],
++                r[self.sql.bwlpts_col.index("bcp_group")])
+             pdic[ptyp] = {}
+             for col in self.sql.bwlpts_col[3:]:
+                 pdic[ptyp][col] = r[self.sql.bwlpts_col.index(col)]
+@@ -221,7 +222,7 @@ Only 1 trial end per game and burnt ends must be re-played."""),
+             self.fpdf.drawText(txt=self.sql.bwltyp_dic["bct_tsize"][4],
+                 h=h, ln=0)
+             self.fpdf.drawText(txt=tdic["bct_tsize"], x=x1, h=h, ctyp="M")
+-            if not tdic["bct_cfmat"] in ("D", "K", "R"):
++            if tdic["bct_cfmat"] not in ("D", "K", "R"):
+                 self.fpdf.drawText(txt="Draw", h=h, ln=0)
+                 if tdic["bct_drawn"] == tdic["bct_games"]:
+                     txt = "All Games will be Random Draws."
+@@ -284,13 +285,14 @@ Only 1 trial end per game and burnt ends must be re-played."""),
+                     txt += " Round %s" % ptyp[1]
+                 return txt
+ 
+-            if not tdic["bct_cfmat"] in ("D", "K"):
++            if tdic["bct_cfmat"] not in ("D", "K"):
+                 # Points
+                 self.fpdf.drawText(h=h)
+                 nums = []
+                 for k in pdic:
+                     nums.append(k)
+                 for ptyp in nums:
++                    grp = int(ptyp[-1])
+                     txt = None
+                     if flg == "N":
+                         txt = "Scoring for All Games"
+@@ -300,6 +302,10 @@ Only 1 trial end per game and burnt ends must be re-played."""),
+                     elif ptyp[0] == "S":
+                         txt = "Scoring for SvS Game"
+                         txt = getText(ptyp, txt)
++                        if grp:
++                            txt += " for Group %s" % grp
++                    elif ptyp[0] == "Z":
++                        txt = "Scoring for Play-Off Game"
+                     if txt:
+                         self.fpdf.drawText(txt=txt, h=h)
+                         self.fpdf.underLine(h=h, txt=txt)
+@@ -355,6 +361,10 @@ Only 1 trial end per game and burnt ends must be re-played."""),
+                             pts, txt)
+                         self.fpdf.drawText(txt=txt, x=x1, h=h, ctyp="M")
+                         self.fpdf.drawText()
++                    else:
++                        self.fpdf.drawText(txt="None", x=x1, h=h, ctyp="M")
++                        self.fpdf.drawText()
++
+             # Notes
+             if self.notes:
+                 txt = "Notes"
+diff --git a/bwl/bc3100.py b/bwl/bc3100.py
+index a4227b2..7b5cc30 100644
+--- a/bwl/bc3100.py
++++ b/bwl/bc3100.py
+@@ -27,7 +27,7 @@ COPYING
+ import time
+ from TartanClasses import ASD, CCD, GetCtl, MyFpdf, TartanDialog, Sql
+ from tartanFunctions import askQuestion, callModule, copyList, doPrinter
+-from tartanFunctions import getModName, getNextCode, getPtsRec, showError
++from tartanFunctions import getModName, getNextCode
+ 
+ class bc3100(object):
+     def __init__(self, **opts):
+@@ -118,6 +118,9 @@ class bc3100(object):
+             return "sk6"
+         self.posgrp = ctyp[self.sql.bwltyp_col.index("bct_groups")]
+         self.grgame = ctyp[self.sql.bwltyp_col.index("bct_grgame")]
++        self.drawn = ctyp[self.sql.bwltyp_col.index("bct_drawn")]
++        self.ppoff = ctyp[self.sql.bwltyp_col.index("bct_ppoff")]
++        self.pquan = ctyp[self.sql.bwltyp_col.index("bct_pquan")]
+         ents = self.sql.getRec("bwlent", cols=["bce_scod, bce_tcod"],
+             where=[("bce_cono", "=", self.opts["conum"]),
+             ("bce_ccod", "=", self.ccod)])
+@@ -170,35 +173,37 @@ class bc3100(object):
+             "=", game), ("bcg_aflag", "in", ("", "D"))])
+         if not chk:
+             return "Invalid Game Number"
+-        pts = getPtsRec(self.sql, self.opts["conum"], self.ccod,
+-            self.ctyp, game)
+-        if not pts:
+-            showError(self.opts["mf"].window, "Error",
+-                "Cannot Find Points Record (%s)" % self.ctyp)
+-            self.doExit()
+-        self.ponly = pts[self.sql.bwlpts_col.index("bcp_p_only")]
+         non = []
+         for ck in chk:
+             scod = ck[self.sql.bwlgme_col.index("bcg_scod")]
+             ocod = ck[self.sql.bwlgme_col.index("bcg_ocod")]
+             if scod > 900000 or ocod > 900000:
+                 continue
+-            if self.ponly == "Y":
+-                fors = ck[self.sql.bwlgme_col.index("bcg_points")]
+-                agts = self.sql.getRec("bwlgme",
+-                    cols=["bcg_points"], where=[("bcg_cono", "=",
+-                    self.opts["conum"]), ("bcg_ccod", "=", self.ccod),
+-                    ("bcg_game", "=", game), ("bcg_scod", "=", ocod)],
+-                    limit=1)[0]
+-            else:
+-                fors = ck[self.sql.bwlgme_col.index("bcg_sfor")]
+-                agts = ck[self.sql.bwlgme_col.index("bcg_sagt")]
+-            if not fors and not agts:
++            fpts = ck[self.sql.bwlgme_col.index("bcg_points")]
++            apts = self.sql.getRec("bwlgme", cols=["bcg_points"],
++                where=[("bcg_cono", "=", self.opts["conum"]),
++                ("bcg_ccod", "=", self.ccod), ("bcg_game", "=", game),
++                ("bcg_scod", "=", ocod)], limit=1)[0]
++            fors = ck[self.sql.bwlgme_col.index("bcg_sfor")]
++            agts = ck[self.sql.bwlgme_col.index("bcg_sagt")]
++            if not fpts and not apts and not fors and not agts:
+                 if scod not in non:
+                     non.append(scod)
+         if non:
+             return "%s Result(s) Not Yet Entered" % int(len(non) / 2)
+         self.pgame = w
++        if self.pgame != self.games:
++            self.ppoff = "N"
++            self.pquan = 0
++        elif self.ppoff == "Y":
++            pprec = self.sql.getRec("bwlpts", where=[("bcp_cono", "=",
++                self.opts["conum"]), ("bcp_code", "=", self.ctyp),
++                ("bcp_ptyp", "=", "Z")], limit=1)
++            self.totpts = pprec[self.sql.bwlpts_col.index("bcp_e_points")]
++            self.totpts += pprec[self.sql.bwlpts_col.index("bcp_s_points")]
++            self.totpts += pprec[self.sql.bwlpts_col.index("bcp_g_points")]
++            if pprec[self.sql.bwlpts_col.index("bcp_g_points")] == "Y":
++                self.totpts += 1
+         if self.pgame == 1:
+             self.gamrep = "N"
+             self.df.loadEntry(frt, pag, p+1, data=self.gamrep)
+@@ -441,12 +446,7 @@ class bc3100(object):
+                 return self.getSkip(skip[0], skip[2])
+             else:
+                 return self.getSkip(skip[1], skip[2])
+-        col = [
+-            "bcg_scod",
+-            "bcg_ocod",
+-            "bcg_sfor",
+-            "bcg_sagt",
+-            "bcg_seed"]
++        col = ["bcg_scod", "bcg_ocod", "bcg_sfor", "bcg_sagt", "bcg_seed"]
+         whr = [
+             ("bcg_cono", "=", self.opts["conum"]),
+             ("bcg_ccod", "=", self.ccod),
+@@ -528,7 +528,7 @@ class bc3100(object):
+             self.where = [
+                 ("bcg_cono", "=", self.opts["conum"]),
+                 ("bcg_ccod", "=", self.ccod),
+-                ("bcg_game", "<=", self.pgame),
++                ["bcg_game", "<=", self.pgame],
+                 ("btb_cono=bcg_cono",),
+                 ("btb_tab=bcg_scod",)]
+             for grp in range(self.gqty):
+@@ -536,19 +536,26 @@ class bc3100(object):
+                     gcod = grp + 1
+                 else:
+                     gcod = grp
+-                whr = copyList(self.where)
+-                whr.append(("bcg_group", "=", gcod))
+-                col = [
+-                    "bcg_scod", "btb_surname", "btb_names",
+-                    "sum(bcg_a_sfor) as sfor",
+-                    "sum(bcg_a_sagt) as sagt",
+-                    "sum(bcg_a_sfor - bcg_a_sagt) as agg",
+-                    "sum(bcg_a_points) as pts"]
+-                recs = self.sql.getRec(tables=["bwlgme", "bwltab"], cols=col,
+-                    where=whr, group="bcg_scod, btb_surname, btb_names",
+-                    order="pts desc, agg desc, sagt asc")
+-                if not recs:
+-                    continue
++                if self.ppoff == "Y" and not self.totpts:
++                    recs = copyList(self.recs)
++                else:
++                    whr = copyList(self.where)
++                    whr.append(("bcg_group", "=", gcod))
++                    col = [
++                        "bcg_scod", "btb_surname", "btb_names",
++                        "sum(bcg_a_sfor) as sfor",
++                        "sum(bcg_a_sagt) as sagt",
++                        "sum(bcg_a_sfor - bcg_a_sagt) as agg",
++                        "sum(bcg_a_points) as pts"]
++                    ggg = "bcg_scod, btb_surname, btb_names"
++                    if self.pgame == self.games:
++                        odr = "bcg_seed, pts desc, agg desc, sagt asc"
++                    else:
++                        odr = "pts desc, agg desc, sagt asc"
++                    recs = self.sql.getRec(tables=["bwlgme", "bwltab"],
++                        cols=col, where=whr, group=ggg, order=odr)
++                    if not recs:
++                        continue
+                 self.wins[gcod] = []
+                 for x in range(self.grps[gcod][1]):
+                     self.allp.append(recs[x][0])
+@@ -613,10 +620,18 @@ class bc3100(object):
+                 "sum(bcg_sagt) as sagt",
+                 "sum(bcg_sfor - bcg_sagt) as agg",
+                 "sum(bcg_points) as pts"])
++            ggg = "btb_tab, btb_surname, btb_names"
++            if self.pgame == self.games:
++                odr = "bcg_seed, pts desc, agg desc, sagt asc"
++            else:
++                odr = "pts desc, agg desc, sagt asc"
++            grec = self.sql.getRec(tables=["bwlgme", "bwltab"], cols=col,
++                where=whr, group=ggg, order=odr)
++            self.recs = copyList(grec)
+         else:
+             whr.extend([
+                 ("bcg_scod", "in", self.grps[grp][0]),
+-                ("bcg_game", "<=", self.pgame)])
++                ["bcg_game", "<=", self.pgame]])
+             if self.pgame <= self.grgame:
+                 col.extend([
+                     "sum(bcg_sfor) as sfor",
+@@ -624,19 +639,44 @@ class bc3100(object):
+                     "sum(bcg_sfor - bcg_sagt) as agg",
+                     "sum(bcg_points) as pts"])
+             else:
++                if self.ppoff == "Y" and not self.totpts:
++                    ccc = copyList(col)
++                    ccc.extend([
++                        "sum(bcg_sfor) as sfor",
++                        "sum(bcg_sagt) as sagt",
++                        "sum(bcg_sfor - bcg_sagt) as agg",
++                        "sum(bcg_points) as pts"])
++                    www = copyList(whr)
++                    www[4][1] = "="
++                    ggg = "btb_tab, btb_surname, btb_names"
++                    if self.pgame == self.games:
++                        odr = "bcg_seed, pts desc, agg desc, sagt asc"
++                    else:
++                        odr = "pts desc, agg desc, sagt asc"
++                    grec = self.sql.getRec(tables=["bwlgme", "bwltab"],
++                        cols=ccc, where=www, group=ggg, order=odr)
+                 col.extend([
+                     "sum(bcg_a_sfor) as sfor",
+                     "sum(bcg_a_sagt) as sagt",
+                     "sum(bcg_a_sfor - bcg_a_sagt) as agg",
+                     "sum(bcg_a_points) as pts"])
+-        recs = self.sql.getRec(tables=["bwlgme", "bwltab"], cols=col,
+-            where=whr, group="btb_tab, btb_surname, btb_names",
+-            order="pts desc, agg desc, sagt asc")
+-        if not recs:
++            ggg = "btb_tab, btb_surname, btb_names"
++            if self.pgame == self.games:
++                odr = "bcg_seed, pts desc, agg desc, sagt asc"
++            else:
++                odr = "pts desc, agg desc, sagt asc"
++            mrec = self.sql.getRec(tables=["bwlgme", "bwltab"], cols=col,
++                where=whr, group=ggg, order=odr)
++            if self.ppoff == "Y" and not self.totpts:
++                self.recs = grec[:self.pquan]
++                self.recs.extend(mrec[self.pquan:])
++            else:
++                self.recs = copyList(mrec)
++        if not self.recs:
+             return
+         pgno = 1
+         self.groupHeading(rtyp, grp)
+-        for num, (scod,snam,fnam,sfor,sagt,agg,pts) in enumerate(recs):
++        for num, (scod,snam,fnam,sfor,sagt,agg,pts) in enumerate(self.recs):
+             if pgno == 1 and num > 41:
+                 pgno = 2
+                 self.pageHeading()
+@@ -712,14 +752,17 @@ class bc3100(object):
+                 "bcg_points as pts"]
+             whr = copyList(self.where)
+             whr.append(("bcg_game", "=", gme))
+-            grp = "bcg_scod, btb_surname, btb_names"
+-            odr = "pts desc, agg desc, sagt asc"
++            ggg = "bcg_scod, btb_surname, btb_names"
++            if self.pgame == self.games:
++                odr = "bcg_seed, pts desc, agg desc, sagt asc"
++            else:
++                odr = "pts desc, agg desc, sagt asc"
+             if self.sesg == "Y" and gme > self.grgame:
+                 col.append("bcg_group")
+-                grp = "bcg_group, %s" % grp
++                ggg = "bcg_group, %s" % ggg
+                 odr = "bcg_group, %s" % odr
+             recs = self.sql.getRec(tables=["bwlgme", "bwltab"],
+-                cols=col, where=whr, group=grp, order=odr)
++                cols=col, where=whr, group=ggg, order=odr)
+             done = None
+             for rec in recs:
+                 ign = False
+@@ -727,10 +770,10 @@ class bc3100(object):
+                     gpc = 0
+                 else:
+                     gpc = rec[7]
+-                if self.ponly == "Y" and not rec[6]:
+-                    break
+-                if self.ponly == "N" and (not rec[3] and not rec[4]):
+-                    break
++                #if self.ponly == "Y" and not rec[6]:
++                #    break
++                #if self.ponly == "N" and (not rec[3] and not rec[4]):
++                #    break
+                 for grp in range(self.gqty):
+                     if rec[0] in self.allp:
+                         ign = True
+@@ -869,7 +912,6 @@ class bc3100(object):
+ 
+     def pageHeading(self, htyp=None):
+         self.fpdf.add_page()
+-        #head = "%s - %s" % (self.opts["conam"], self.cdes)
+         self.fpdf.drawText(self.cdes, font=["courier", "B", 18], align="C")
+         if htyp == "S":
+             self.fpdf.drawText()
+@@ -1065,7 +1107,7 @@ class bc3100(object):
+             self.sql.insRec("bwltyp", data=[self.opts["conum"], tcod,
+                 "Knockout", "K", 1, 0, 21, "N", 0, "N", "", 0, 0, "N", "N"])
+             self.sql.insRec("bwlpts", data=[self.opts["conum"], tcod,
+-                "N", 0, "N", 0, "N", 0, 0, 0, "N", 0, 0])
++                "N", 0, 0, "N", 0, "N", 0, 0, 0, "N", 0, 0, "T"])
+         else:
+             tcod = tcod[1]
+         self.sql.updRec("bwlcmp", cols=["bcm_poff"], data=[ccod],
+diff --git a/bwl/bc6020.py b/bwl/bc6020.py
+index 2dc5886..c76c83f 100644
+--- a/bwl/bc6020.py
++++ b/bwl/bc6020.py
+@@ -123,7 +123,7 @@ class bc6020(object):
+         odr = "btb_tab"
+         tabs = self.sql.getRec("bwltab", join=jon, cols=col, where=whr,
+             group=grp, order=odr)
+-        dels = ""
++        dels = []
+         for tab in tabs:
+             if tab[1] and tab[1] >= self.delent:
+                 continue
+@@ -139,9 +139,7 @@ class bc6020(object):
+                     break
+             if not found:
+                 # Delete the tab
+-                if not dels:
+-                    dels = "Delete These Tabs\n=================\n"
+-                dels += "%s %s, %s\n" % (tab[0], tab[2], tab[3])
++                dels.append(tab[0])
+                 self.sql.delRec("bwltab", where=[("btb_cono", "=",
+                     self.opts["conum"]), ("btb_tab", "=", tab[0])])
+                 # Replace tab in bwldrt with 900001+ number
+@@ -165,7 +163,10 @@ class bc6020(object):
+                     (key[2], "=", tab[0])])
+             start += 1
+         splash.closeSplash()
+-        self.opts["mf"].dbm.commitDbase(ask=True, mess=dels)
++        mess = """%s Tabs Will be Deleted.
++
++Would you like to COMMIT these Deletions?""" % len(dels)
++        self.opts["mf"].dbm.commitDbase(ask=True, mess=mess, default="no")
+         self.opts["mf"].closeLoop()
+ 
+     def doExit(self):
+diff --git a/doc/BWL.rst b/doc/BWL.rst
+index ebbb86a..fd21e62 100644
+--- a/doc/BWL.rst
++++ b/doc/BWL.rst
+@@ -321,8 +321,10 @@ Use this routine to create competition type records as follows:
+ + **Retain Percentage** - What percentage of the shots of the games, not expunged, must be retained when split into groups.
+ + **Number of Drawn Games** - The number of games which are randomly drawn. Enter 99 for a Round Robin.
+ + **Teams Can Repeat** - *Yes* means teams can play against the same team again. *Last Only* means teams can only play against the same team again in the Final Game. *Never* means teams will never play against the same team again.
+-+ **Different Drawn Games Scoring** - *None* means that all games have the same scoring format. *Drawn* means that drawn games have their own scoring format. *Round* means that all rounds could have their own scoring format. *Group* means that all rounds and all groups in that round could have there own scoring format.
+-+ **Points Format** - The formats for Drawn and Strength V Strength games.
+++ **Different Scoring Formats** - *None* means that all games have the same scoring format. *Drawn* means that drawn games have their own scoring format. *Round* means that all rounds could have their own scoring format. *Group* means that all rounds and all groups in that round could have there own scoring format.
+++ **Final Game Play-Off** - In the Absence of Groups whether the Leading Teams in the Final Game will have a Play-Off.
+++ **Play-Off Teams** - The number of teams in the Play-Off e.g. If this is 6 teams 1 and 2 will play for 1st and 2nd place, teams 3 and 4 will play for 3rd and 4th place teams 5 and 6 will play for 5th and 6th place. The rest of the teams will play Strength V Strength for 7th, 8th, 9th etc. places.
+++ **Points Format** - The formats for Drawn, Strength V Strength and Play-Off games.
+     + **Skins** - Whether or not to have skins.
+     + **Number of Ends per Skin** - If skins were selected then enter the number of games per skin.
+     + **Points Only** - Only points are to be captured i.e. no shots.
+diff --git a/doc/CRS.rst b/doc/CRS.rst
+index 76a37f5..91870d9 100644
+--- a/doc/CRS.rst
++++ b/doc/CRS.rst
+@@ -71,7 +71,15 @@ As with most data capture routines you will first have to enter the `Batch Detai
+     + **V.A.T.** - The V.A.T. amount of the allocation.
+     + **Details** - The details of the allocation.
+     + Continue allocating the transaction until fully allocated.
+-+ **Loans** - This screen only applies if Salaries and Wages are integrated with the G/L and the loans control account has been entered in the `Allocation` screen.
+++ **LON** - This screen only applies if Loans are integrated with the G/L and the loans control account has been entered in the `Allocation` screen.
++    + **Acc-Num** - The employees number.
++    + **Ln** - The loan number.
++    + **Amount** - The loan amount allocated to this employee.
++    + **DRte-%** - The interest rate to be charged if the balance is in debit.
++    + **CRte-%** - The interest rate to be paid if the balance is in credit.
++    + **Mth** - The repayment period in months.
++    + **Repayment** - The monthly repayment amount.
+++ **SLN** - This screen only applies if Salaries and Wages are integrated with the G/L and the staff loans control account has been entered in the `Allocation` screen.
+     + **EmpNo** - The employees number.
+     + **Ln** - The loan number.
+     + **Amount** - The loan amount allocated to this employee.
+diff --git a/doc/CTL.rst b/doc/CTL.rst
+index b4d9a4f..22a8adc 100644
+--- a/doc/CTL.rst
++++ b/doc/CTL.rst
+@@ -67,6 +67,18 @@ Only the Administrator has access to this routine. Use this routine to set passw
+   "  0", "MST", "TarRes", "Allow Database Restore"
+   "  0", "MST", "AllowFinal", "Allow Override of Finalised Period"
+ 
++*Instructions to Enable Access to Finalised Financial Periods*
++
++*On the TARTAN Menu go to:*
+++ Control, File Maintenance, Module Passwords Maintenance
+++ Press Enter on the Company Field
+++ Enter MST on the System Field, all capitals
+++ Enter AllowFinal in the Code Field with the capital A and F
+++ Enter a Password in the Password Field
+++ Confirm the Entries
++
++*Now whenever you want to access a finalised period you will be prompted for the password you entered above.*
++
+ Module Passwords Listing
+ ........................
+ Use this routine to produce a report of the modules and passwords created using `Module Passwords Maintenance`_.
+diff --git a/doc/SYS.rst b/doc/SYS.rst
+index 5bb783d..940a1ec 100644
+--- a/doc/SYS.rst
++++ b/doc/SYS.rst
+@@ -3,7 +3,7 @@ Tartan Systems - Reference Manual
+ =================================
+ .. _GPL: http://www.gnu.org/licenses/gpl.html
+ 
+-:Version:   6.27
++:Version:   6.28
+ :Author:    Paul Malherbe
+ :Contact:   paul@tartan.co.za
+ :Home:      http://www.tartan.co.za
+diff --git a/gen/gl1030.py b/gen/gl1030.py
+index 7634639..54832ea 100644
+--- a/gen/gl1030.py
++++ b/gen/gl1030.py
+@@ -603,8 +603,18 @@ class gl1030(object):
+                     if dat[0] != "genrpt":
+                         err = "This File Does Not Contain a Valid Format"
+                         break
++                    if dat[1] and dat[1] != self.opts["conum"]:
++                        ok = askQuestion(self.opts["mf"].body, "Replace",
++                            "Change Company Number from %s tp %s?" % (
++                            dat[1], self.opts["conum"]))
++                        if ok == "no":
++                            err = "Invalid Company"
++                            break
++                        cono = self.opts["conum"]
++                    else:
++                        cono = dat[1]
+                     chk = self.sql.getRec("genrpt",
+-                        where=[("glr_cono", "=", dat[1]), ("glr_repno", "=",
++                        where=[("glr_cono", "=", cono), ("glr_repno", "=",
+                             dat[2]), ("glr_seq", "=", 0)], limit=1)
+                     if chk:
+                         ok = askQuestion(self.opts["mf"].body, "Replace?",
+@@ -612,12 +622,14 @@ class gl1030(object):
+                             "to Replace It?")
+                         if ok == "yes":
+                             self.sql.delRec("genrpt", where=[("glr_cono", "=",
+-                                dat[1]), ("glr_repno", "=", dat[2])])
++                                cono), ("glr_repno", "=", dat[2])])
+                         else:
+                             err = "Report Already Exists"
+                             break
++                    dat[1] = cono
+                     self.sql.insRec("genrpt", data=dat[1:])
+                 else:
++                    dat[1] = cono
+                     self.sql.insRec(dat[0], data=dat[1:])
+         if nam and not err:
+             self.opts["mf"].dbm.commitDbase(ask=True)
+diff --git a/gen/gl2030.py b/gen/gl2030.py
+index 9bb892e..8f43b8b 100644
+--- a/gen/gl2030.py
++++ b/gen/gl2030.py
+@@ -870,10 +870,8 @@ class gl2030(object):
+                 ("grt_memo", "=", memo.work),
+                 ("grt_payee", "=", payee.work),
+                 ("grt_amount", "=", amount.work)]
+-            if not autoref:
+-                whr.append(("grt_refno", "=", refno.work))
+             acc = self.sql.getRec("genrct", where=whr)
+-            if acc and autoref:
++            if acc:
+                 ok = askQuestion(self.opts["mf"].body, head="Import Error",
+                     mess="This record seems to be duplicated,\n"\
+                         "  Date:      %s\n"\
+@@ -883,8 +881,6 @@ class gl2030(object):
+                         (date.disp, payee.disp, amount.disp), default="no")
+                 if ok == "no":
+                     continue
+-            elif acc:
+-                continue
+             data = [self.opts["conum"], self.bh.acc, date.work, memo.work,
+                 refno.work, payee.work, amount.work, "N", 0]
+             self.sql.insRec("genrct", data=data)
+diff --git a/gen/gl3030.py b/gen/gl3030.py
+index 2778659..61d65f7 100644
+--- a/gen/gl3030.py
++++ b/gen/gl3030.py
+@@ -253,6 +253,10 @@ class gl3030(object):
+                     if bf.work:
+                         self.fpdf.drawText("%32s %-30s %27s %15s" % ("",
+                             "Brought Forward", "", bf.disp))
++                if not dbt.work:
++                    dbt.disp = " " * len(dbt.disp)
++                if not crt.work:
++                    crt.disp = " " * len(crt.disp)
+                 acctot = float(ASD(acctot) + ASD(amt.work))
+                 w1 = CCD(acctot, "SD", 15.2)
+                 self.fpdf.drawText("%-10s %-9s %-3s %-7s %-30s %13s %13s %15s"\
+diff --git a/gen/gl3040.py b/gen/gl3040.py
+index 4984e1f..a647865 100644
+--- a/gen/gl3040.py
++++ b/gen/gl3040.py
+@@ -256,6 +256,10 @@ N - Period Movements will be Printed"""),
+             if self.fpdf.newPage():
+                 self.pageHeading()
+             if self.rtype == "S":
++                if not vals[3].work:
++                    vals[3].disp = " " * len(vals[3].disp)
++                if not vals[4].work:
++                    vals[4].disp = " " * len(vals[4].disp)
+                 self.fpdf.drawText("%s %1s %-40s %s %s" % (vals[0].disp,
+                     vals[1].disp, vals[2].disp, vals[3].disp, vals[4].disp))
+             else:
+diff --git a/gen/gl3050.py b/gen/gl3050.py
+index af94880..8dc2013 100644
+--- a/gen/gl3050.py
++++ b/gen/gl3050.py
+@@ -1626,7 +1626,7 @@ Custom  - Customised Report"""),
+                     else:
+                         self.fpdf.drawText(txt, x=p, w=w, ln=ln)
+                 self.last = True
+-                if line[10]:
++                if line[10] and line[10] != "0":
+                     self.achart.append([ltp, line[10], ldic["mp1"].work,
+                         ldic["mp2"].work, ldic["mp3"].work, ldic["mp4"].work,
+                         ldic["mp5"].work, ldic["mp6"].work, ldic["mp7"].work,
+diff --git a/gen/gl3090.py b/gen/gl3090.py
+index 8e55c49..1d280a4 100644
+--- a/gen/gl3090.py
++++ b/gen/gl3090.py
+@@ -118,9 +118,9 @@ class gl3090(object):
+         tot = ["grt_amount"]
+         odr = "grt_date, grt_refno"
+         RepPrt(self.opts["mf"], conum=self.opts["conum"],
+-            conam=self.opts["conam"], name=self.__class__.__name__, tables=tab,
+-            heads=hds, cols=col, where=whr, order=odr, gtots=tot,
+-            repprt=self.df.repprt, repeml=self.df.repeml)
++            conam=self.opts["conam"], name=self.__class__.__name__,
++            tables=tab, heads=hds, cols=col, where=whr, order=odr,
++            gtots=tot, repprt=self.df.repprt, repeml=self.df.repeml)
+         self.closeProcess()
+ 
+     def doExit(self):
+diff --git a/gen/gl4010.py b/gen/gl4010.py
+index 89db1f1..7166837 100644
+--- a/gen/gl4010.py
++++ b/gen/gl4010.py
+@@ -274,9 +274,9 @@ class gl4010(object):
+             ("glt_refno", "", 0, "Reference", "Y"),
+             ("glt_type", ("XX", gltrtp), 3, "Typ"),
+             ("glt_batch", "", 0, "Batch"),
+-            ("glt_tramt", "", 0, "       Debit"),
+-            ("glt_tramt", "", 0, "      Credit"),
+-            ("balance", "SD", 15.2, "     Balance"),
++            ("glt_tramt", "SD", 15.2, "Debit"),
++            ("glt_tramt", "SD", 15.2, "Credit"),
++            ("balance", "SD", 15.2, "Balance"),
+             ("glt_desc", "", 0, "Remarks"),
+             ("glt_seq", "", 0, "Sequence"))
+         mthno, acctot = self.getObal()
+@@ -430,9 +430,9 @@ class gl4010(object):
+                     ["glt_refno", "Na", 9, "Reference"],
+                     ["glt_type", "NA", 3, "Typ"],
+                     ["glt_batch", "Na", 7, "BatchNo"],
+-                    ["debit", "SD", 13.2, "       Debit "],
+-                    ["credit", "SD", 13.2, "      Credit "],
+-                    ["balance", "SD", 15.2, "     Balance "],
++                    ["debit", "SD", 15.2, "Debit"],
++                    ["credit", "SD", 15.2, "Credit"],
++                    ["balance", "SD", 15.2, "Balance"],
+                     ["glt_desc", "NA", 30, "Remarks"]]
+                 if acctot:
+                     if acctot < 0:
+diff --git a/gen/gl4020.py b/gen/gl4020.py
+index 93613ea..08556af 100644
+--- a/gen/gl4020.py
++++ b/gen/gl4020.py
+@@ -618,9 +618,6 @@ class gl4020(object):
+                 b = copyList(self.trn[self.s_desc][self.mths + 1][0])
+                 b[7] = float(ASD(b[7]) + ASD(self.o_cyr))
+                 self.trn[self.s_desc][self.mths + 1][0] = b
+-        elif not exists:
+-            self.trn[self.s_desc][1][0] = [[]]
+-            self.trn[self.s_desc][self.mths + 1][0] = [[]]
+         curdt = self.s_per
+         for mth in range(1, self.mths + 1):
+             lyr, cyr, bud, trn = self.getMbal(curdt)
+@@ -649,6 +646,8 @@ class gl4020(object):
+             curdt = (y * 100) + m
+             if mth not in self.trn[self.s_desc]:
+                 self.trn[self.s_desc][mth] = []
++            if (self.mths + 1) not in self.trn[self.s_desc]:
++                self.trn[self.s_desc][self.mths + 1] = []
+             if trn:
+                 self.trn[self.s_desc][mth].extend(trn)
+                 self.trn[self.s_desc][self.mths + 1].extend(trn)
+@@ -840,12 +839,12 @@ class gl4020(object):
+                 m = 1
+         cols[0].append(("Year-Total", 3))
+         for _ in range(0, self.mths + 1):
+-            cols[1].append(("%9s " % "Actual", ("SI", 11)))
++            cols[1].append(("%12s " % "Actual", ("SI", 13)))
+             if self.repvar == "B":
+-                cols[1].append(("%9s " % "Budget", ("SI", 11)))
++                cols[1].append(("%12s " % "Budget", ("SI", 13)))
+             else:
+-                cols[1].append(("%9s " % "Last-Year", ("SI", 11)))
+-            cols[1].append(("%9s " % "Variance", ("SI", 11)))
++                cols[1].append(("%12s " % "Last-Year", ("SI", 13)))
++            cols[1].append(("%12s " % "Variance", ("SI", 13)))
+         self.data = []
+         self.count = 0
+         for fld in self.allFields:
+@@ -943,7 +942,7 @@ class gl4020(object):
+             ("glt_batch", "", 0, "Batch"),
+             ("glt_tramt", "", 0, "       Debit"),
+             ("glt_tramt", "", 0, "      Credit"),
+-            ("balance", "SD", 13.2, "     Balance"),
++            ("balance", "SD", 15.2, "     Balance"),
+             ("glt_desc", "", 30, "Remarks"))
+         data = []
+         acctot = 0
+diff --git a/ms0000.py b/ms0000.py
+index 32ceb03..818dd10 100755
+--- a/ms0000.py
++++ b/ms0000.py
+@@ -65,7 +65,7 @@ if "TARVER" in os.environ:
+     temp = tuple(os.environ["TARVER"].split("."))
+     VERSION = (int(temp[0]), int(temp[1].rstrip()))
+ else:
+-    VERSION = (6, 27)
++    VERSION = (6, 28)
+     os.environ["TARVER"] = "%s.%s" % VERSION
+ 
+ class ms0000(object):
+@@ -119,7 +119,7 @@ class ms0000(object):
+                     print("Invalid Option, Code is Frozen")
+                     self.doExit(dbm=False)
+                 self.imods = True
+-            elif o in ("-n", "--noprint"):
++            elif o in ("-n", "--nomail"):
+                 os.environ["NOMAIL"] = "Y"
+             elif o in ("-o", "--output"):
+                 self.output = True
+@@ -138,7 +138,7 @@ class ms0000(object):
+                     print("Invalid value for -t")
+                     self.doExit(dbm=False)
+             elif o in ("-u", "--user"):
+-                user = v.split(":")
++                user = v.split(":", 1)
+                 self.user["name"] = user[0]
+                 if len(user) == 2:
+                     self.user["pwd"] = user[1]
+@@ -154,6 +154,8 @@ class ms0000(object):
+                 if FITZ:
+                     ViewPDF(pdfnam=v)
+                 sys.exit()
++        if __file__.lower().endswith(".exe"):
++            self.output = not self.output
+         if self.output:
+             # Redirect stdout
+             for pid in range(1000):
+@@ -204,7 +206,8 @@ Options:
+             if frozen:
+                 sys.path.append(getPrgPath()[1])
+             try:
+-                exec("import %s" % self.script)
++                import importlib
++                importlib.import_module(self.script)
+             except Exception as err:
+                 print(err)
+             self.doExit(dbm=False)
+@@ -236,11 +239,26 @@ Options:
+                         continue
+                     print("Installing/Upgrading", mod[1])
+                     try:
+-                        if mod[1] == "psycopg" and sys.platform == "win32":
+-                            try:
+-                                chke(cmd + [mod[1] + "-binary"])
+-                            except:
+-                                chke(cmd + [mod[1] + "2-binary"])
++                        if mod[1] == "pymupdf":
++                            if sys.platform == "win32":
++                                ver = sys.getwindowsversion()
++                                if ver.major == 6 and ver.minor == 1:
++                                    # Windows 7
++                                    chke(cmd + ["pymupdf<2.0"])
++                                else:
++                                    chke(cmd + ["%s-lite" % mod[1]])
++                            else:
++                                chke(cmd + ["%s-lite" % mod[1]])
++                        elif mod[1] == "psycopg":
++                            if sys.platform == "win32":
++                                ver = sys.getwindowsversion()
++                                if ver.major == 10:
++                                    # Windows 10 or 11
++                                    chke(cmd + [mod[1] + "[binary]"])
++                                else:
++                                    chke(cmd + [mod[1] + "2-binary==2.9.9"])
++                            else:
++                                chke(cmd + [mod[1] + "[binary]"])
+                         else:
+                             chke(cmd + [mod[1]])
+                     except:
+@@ -328,7 +346,8 @@ Options:
+         while not self.rcdic:
+             self.rcdic = loadRcFile(self.rcfile, default=True)
+             if not type(self.rcdic) == dict:
+-                showError(None, "Error", "Invalid Preferences File (%s)\n\n%s"
++                showError(None, "Error",
++                    "Error Loading Preferences File (%s)\n\n%s"
+                     % (self.rcfile, self.rcdic))
+                 self.doExit(dbm=False)
+             elif not os.path.isfile(self.rcdic["name"]):
+@@ -928,6 +947,8 @@ System --> Change Password""")
+                         popt["conum"] = self.conum
+                         popt["conam"] = self.conam
+                         text = "%-s for %s (%s)" % (tit, self.conam, prg)
++                elif prg == "gm1010":
++                    text = "%-s (%s)" % (tit, prg)
+                 else:
+                     text = "%-s for All Companies (%s)" % (tit, prg)
+             if not error:
+@@ -1129,6 +1150,10 @@ System --> Change Password""")
+             except:
+                 pass
+         try:
++            if prg[0] == "gm1010":
++                import uty.gm1010 as sudoku
++                sudoku.SudokuApp(self.mf.body)
++                return
+             rtn = popt.get("rtn", 0)
+             sql = Sql(self.dbm, ["ffield", "ctllog"], prog="ms0000")
+             if not sql.error:
+@@ -1311,7 +1336,7 @@ System --> Change Password""")
+                 "","N",self.doOldPwd,None,None,None,None),
+             (("T",0,1,0),"IHA",30,"New Password","",
+                 "","N",self.doNewP1,None,None,None,None),
+-            (("T",0,2,0),"IHA",30,"New Password","New Password Again",
++            (("T",0,2,0),"IHA",30,"Check Password","New Password Again",
+                 "","N",self.doNewP2,None,None,None,None))
+         but = (("Cancel", None, self.doPwdExit, 1, None, None),)
+         self.np = TartanDialog(self.mf, tops=True, title=tit, eflds=fld,
+@@ -1329,6 +1354,7 @@ System --> Change Password""")
+             pass
+         else:
+             return "Invalid Old Password"
++        self.new = None
+ 
+     def doNewP1(self, frt, pag, r, c, p, i, w):
+         if w == self.pwd or w == b64Convert("decode", self.pwd):
+@@ -1388,7 +1414,7 @@ System --> Change Password""")
+                         mod[2] = "%s%s" % (mod[2][:5], mod[5])
+                     sm.append((mod[3], mod[2][2:], mod[4]))
+             prg[s] = sm
+-        TartanUser(self.mf, self.user["name"], sss, prg)
++        TartanUser(self.mf, self.user["name"], sss, prg, self.lvl)
+ 
+     def sysUpd(self):
+         tit = ("System Upgrade",)
+@@ -1604,7 +1630,8 @@ System --> Change Password""")
+             self.rcfile = cfg.rcfile
+         self.rcdic = self.mf.rcdic = loadRcFile(self.rcfile)
+         if not type(self.rcdic) == dict:
+-            showError(None, "Error", "Invalid Preferences File (%s)\n\n%s"
++            showError(None, "Error",
++                "Error Loading Preferences File (%s)\n\n%s"
+                 % (self.rcfile, self.rcdic))
+             self.doExit(dbm=False)
+         self.mf.resizeChildren()
+@@ -1778,7 +1805,7 @@ System --> Change Password""")
+             except:
+                 rec = [0, "N", 0, 0, 0, "", 0, 0, 0, "", "", "N",
+                     "", "", "N", 0]
+-                sql.insRec("ctlsys", rec)
++                sql.insRec("ctlsys", data=rec)
+                 self.dbm.commitDbase()
+         if not rec:
+             return "error"
+@@ -1864,7 +1891,7 @@ if __name__ == "__main__":
+             os.environ["UBUNTU_MENUPROXY"] = "0"
+         # Load options
+         opts, args = getopt.getopt(sys.argv[1:],
+-            "ab:c:de:f:hiklmnoP:p:R:r:s:t:u:vxz", [
++            "ab:c:de:f:hilmnoP:p:R:r:s:t:u:vxz", [
+             "altered", "bpwd=", "conum=", "debug", "exclude=", "finper=",
+             "help", "image", "loader", "nomail", "imods", "output", "pdf=",
+             "program=", "rcfdir=", "rcfile=", "script=", "tcode=", "user=",
+diff --git a/mst/ms3040.py b/mst/ms3040.py
+index d454958..9e3af44 100644
+--- a/mst/ms3040.py
++++ b/mst/ms3040.py
+@@ -137,8 +137,8 @@ class ms3040(object):
+             ("chg_act", "UA", 1.0, "A"),
+             ("chg_key", "NA", 30.0, "Record-Key"),
+             ("chg_col", "NA", 20.0, "Column-Name"),
+-            ("chg_old", "TX", 50.0, "Old-Details"),
+-            ("chg_new", "TX", 50.0, "New-Details"),
++            ("chg_old", "TX", 30.0, "Old-Details"),
++            ("chg_new", "TX", 30.0, "New-Details"),
+             ("chg_dte", "TS", 19.0, "Date-&-Time-Changed"),
+             ("chg_usr", "NA", 20.0, "User-Login")]
+         whr = [
+diff --git a/scp/sc2020.py b/scp/sc2020.py
+index 6171d59..a5eac0c 100644
+--- a/scp/sc2020.py
++++ b/scp/sc2020.py
+@@ -731,12 +731,12 @@ class sc2020(object):
+             else:
+                 head = (self.rnds * 26) + 25
+             self.fpdf = MyFpdf(name=self.__class__.__name__, head=head,
+-                font="Helvetica")
++                font="Arial")
+             self.fpdf.doOrientation("set", "P")
+             self.fpdf.font[2] = 5
+         else:
+             self.fpdf = MyFpdf(name=self.__class__.__name__, head=65,
+-                font="Helvetica")
++                font="Arial")
+         recs = self.sql.getRec("scpgme", cols=["scg_snum", "scg_subs"],
+             where=self.gwhr, group="scg_snum, scg_subs",
+             order="scg_snum, scg_subs")
+@@ -1624,15 +1624,15 @@ Do you want to Re-Allocate Rinks for %s on %s?""" % (
+             self.fpdf.set_xy(x, y)
+             self.fpdf.image(self.logo, x+160, y, 29.375, 13.65)
+         self.fpdf.set_xy(x, y)
+-        self.fpdf.drawText(self.opts["conam"], font=["Helvetica", "B", 16],
++        self.fpdf.drawText(self.opts["conam"], font=["Arial", "B", 16],
+             align="C")
+         self.fpdf.drawText()
+         if self.ctyp == "P" or self.playoff:
+             self.fpdf.drawText("%s - Play-Offs" % (self.cdes),
+-                font=["Helvetica", "B", 14], align="C")
++                font=["Arial", "B", 14], align="C")
+         else:
+             self.fpdf.drawText("%s - Section %s%s" % (self.cdes, sec, sub),
+-                font=["Helvetica", "B", 14], align="C")
++                font=["Arial", "B", 14], align="C")
+         self.fpdf.drawText()
+         if not date:
+             return
+@@ -1729,7 +1729,7 @@ Do you want to Re-Allocate Rinks for %s on %s?""" % (
+         y = self.fpdf.get_y()
+         for txt in text:
+             self.fpdf.drawText(txt, x=x, y=y, w=(cwth*25), border="TLRB",
+-                fill=1, align="C", ctyp="M", font=["Helvetica", "B", 10])
++                fill=1, align="C", ctyp="M", font=["Arial", "B", 10])
+             x += (cwth * 26)
+         self.fpdf.drawText()
+ 
+diff --git a/tartanFunctions.py b/tartanFunctions.py
+index 4059d13..a879f13 100644
+--- a/tartanFunctions.py
++++ b/tartanFunctions.py
+@@ -289,7 +289,7 @@ def cutpasteMenu(event):
+     # Cut, copy and paste menu
+     from TartanClasses import tkfont, MyMenu
+     wid = event.widget
+-    font = tkfont.Font(font=("Helvetica", 10))
++    font = tkfont.Font(font=("Arial", 10))
+     wid.menu = MyMenu(wid, tearoff=False, takefocus=0, font=font)
+     image = getImage("Cut", (20, 20))
+     wid.menu.add_command(label="Cut", image=image, compound="left",
+@@ -977,26 +977,27 @@ def doWriteExport(**args):
+         if head:
+             flenam.write(head + "\n")
+         for valx in args["datas"]:
+-            if valx[0] != "BODY":
+-                continue
+-            if not valx[1] or len(valx[1]) != len(args["forms"]):
+-                # Blank line or invalid line length
+-                continue
+-            line = ""
+-            for colc, valc in enumerate(valx[1]):
+-                if type(valc) in (list, tuple):
+-                    valc = valc[0]
+-                if args["forms"][colc][0][0].lower() == "d" or \
+-                   args["forms"][colc][0][1].lower() in ("d", "i", "l", "s"):
+-                    if line:
+-                        line = "%s,%s" % (line, valc)
++            if valx[0] in ("ULINES", "ULINED"):
++                flenam.write("\n")
++            elif valx[0] in ("BODY", "TOTAL"):
++                if not valx[1] or len(valx[1]) != len(args["forms"]):
++                    # Blank line or invalid line length
++                    continue
++                line = ""
++                for colc, valc in enumerate(valx[1]):
++                    if type(valc) in (list, tuple):
++                        valc = valc[0]
++                    if args["forms"][colc][0][0].lower() == "d" or \
++                    args["forms"][colc][0][1].lower() in ("d", "i", "l", "s"):
++                        if line:
++                            line = "%s,%s" % (line, valc)
++                        else:
++                            line = "%s" % valc
++                    elif line:
++                        line = '%s,"%s"' % (line, valc)
+                     else:
+-                        line = "%s" % valc
+-                elif line:
+-                    line = '%s,"%s"' % (line, valc)
+-                else:
+-                    line = '"%s"' % valc
+-            flenam.write(line + "\n")
++                        line = '"%s"' % valc
++                flenam.write(line + "\n")
+         # Save the csv file
+         flenam.close()
+         if view:
+@@ -1780,7 +1781,7 @@ def getGreens(text, needed, keep=None):
+         num = chk[num]
+     return greens, first, endrks, None
+ 
+-def getPtsRec(sql, cono, ccod, ctyp, game=None):
++def getPtsRec(sql, cono, ccod, ctyp, game=None, group=0):
+     gtyp = sql.getRec("bwlgme", cols=["bcg_type"], where=[("bcg_cono", "=",
+         cono), ("bcg_ccod", "=", ccod), ("bcg_game", "=", game)], limit=1)
+     where = [
+@@ -1791,7 +1792,7 @@ def getPtsRec(sql, cono, ccod, ctyp, game=None):
+     if len(bwlpts) == 1:
+         return bwlpts[0]
+     for pts in bwlpts:
+-        if pts[3] == game:
++        if pts[3] == game and pts[4] == group:
+             return pts
+ 
+ def getImage(name, siz=None, fle=None):
+@@ -2287,26 +2288,7 @@ def getTrn(dbm, sys, cdt=None, jon=None, whr=None, odr=None, neg=True, zer="Y",
+         pay = rec[col.index("paid")]
+         if pay is None:
+             pay = 0.0
+-        if cdt:
+-            if sys == "crs":
+-                ccc = ["sum(cra_amnt)"]
+-                whr = [("cra_cono", "=", rec[0]), ("cra_acno", "=", rec[1]),
+-                    ("cra_atyp", "=", rec[2]), ("cra_aref", "=", rec[3]),
+-                    ("cra_curdt", ">", cdt)]
+-            elif cdt and sys == "drs":
+-                ccc = ["sum(dra_amnt)"]
+-                whr = [("dra_cono", "=", rec[0]), ("dra_chain", "=", rec[1]),
+-                    ("dra_acno", "=", rec[2]), ("dra_atyp", "=", rec[3]),
+-                    ("dra_aref", "=", rec[4]), ("dra_curdt", ">", cdt)]
+-            elif cdt:
+-                ccc = ["sum(mta_amnt)"]
+-                whr = [("mta_cono", "=", rec[0]), ("mta_memno", "=", rec[1]),
+-                    ("mta_atyp", "=", rec[2]), ("mta_aref", "=", rec[3]),
+-                    ("mta_curdt", ">", cdt)]
+-            mor = sql.getRec(tab[1], cols=ccc, where=whr, limit=1)
+-            if mor[0]:
+-                pay = float(ASD(pay) + ASD(mor[0]))
+-        rec[col.index("paid")] = pay
++            rec[col.index("paid")] = pay
+         bal = float(ASD(amt) - ASD(pay))
+         tot = float(ASD(tot) + ASD(bal))
+         rec.append(bal)
+@@ -2439,7 +2421,7 @@ def loadRcFile(rcfile=None, default=False):
+         "errs": ["Y"],
+         "wrkf": ["D"],
+         "wrka": ["N"],
+-        "mft": ["DejaVu Sans", "Helvetica"],
++        "mft": ["DejaVu Sans", "Arial"],
+         "mfs": [0],
+         "dft": ["DejaVu Sans Mono", "Courier New"],
+         "dfs": [0],
+@@ -2496,10 +2478,10 @@ def loadRcFile(rcfile=None, default=False):
+                 rcdic[l[0].strip()] = l[1].strip()
+         fle.close()
+         if "dbase" not in rcdic or "dbname" not in rcdic:
+-            raise Exception
+-    except:
++            raise Exception("dbase or dbname not in rcdic")
++    except Exception as err:
+         if not default:
+-            return "error"
++            return "error\n%s" % err
+     but = False
+     for o in opts:
+         if o not in rcdic:
+@@ -2551,8 +2533,8 @@ def loadRcFile(rcfile=None, default=False):
+                 for d in check:
+                     if d:
+                         os.makedirs(d)
+-            except:
+-                return "makedir (%s)" % d
++            except Exception as err:
++                return "makedir (%s)\n\n%s" % (d, err)
+     return rcdic
+ 
+ def luhnFunc(number):
+@@ -2915,7 +2897,7 @@ def sendMail(server, ex, to, subj, mess="", attach=None, embed=None, check=False
+             return
+     except Exception as err:
+         if not check:
+-            showException(None, wrkdir, "Mail Server (%s %s) "\
++            showError(None, "Error", "Mail Server (%s %s) "\
+                 "Invalid or Unavailable\n\n%s" % (host, port, err))
+         return err
+     if type(to) == str:
+@@ -3119,10 +3101,11 @@ def showException(scrn, path, mess, maxTB=None, xits=None, dbm=None):
+         try:
+             if scrn.winfo_toplevel().state() == "withdrawn":
+                 scrn.winfo_toplevel().deiconify()
+-            ScrollText(scrn=scrn, title=title, mess=mess)
+         except:
+             pass
+-    else:
++    try:
++        ScrollText(scrn=scrn, title=title, mess=mess)
++    except:
+         print(mess)
+ 
+ def showInfo(screen=None, head="", mess=""):
+diff --git a/tartanImages.py b/tartanImages.py
+index cd16f6a..1930607 100644
+--- a/tartanImages.py
++++ b/tartanImages.py
+@@ -37,6 +37,7 @@ aliases = {
+     "arrivals": "print",
+     "automatic": "auto",
+     "back": "left",
++    "blank": "close",
+     "c/card": "ccard",
+     "cancel": "no",
+     "change": "convert",
+diff --git a/tartanWork.py b/tartanWork.py
+index bdf49fb..ab95f87 100644
+--- a/tartanWork.py
++++ b/tartanWork.py
+@@ -1547,19 +1547,20 @@ tabdic = {
+             [1, "bcp_code", "UI", 2.0, "Type Code", "CD"],
+             [2, "bcp_ptyp", "UA", 1.0, "Game Type (D/S)", "T"],
+             [3, "bcp_round", "UI", 1.0, "Round", "R"],
+-            [4, "bcp_skins", "UA", 1.0, "Skins (Y/N)", "S"],
+-            [5, "bcp_sends", "UI", 2.0, "Number of Ends per Skin", "ES"],
+-            [6, "bcp_p_only", "UA", 1.0, "Points Only (Y/N)", "P"],
+-            [7, "bcp_e_points", "UI", 2.0, "Points per End", "PE"],
+-            [8, "bcp_s_points", "UI", 2.0, "Points per Skin", "PS"],
+-            [9, "bcp_g_points", "UI", 2.0, "Points per Game", "PG"],
+-            [10, "bcp_bonus", "UA", 1.0, "Bonus Points (Y/N)", "B"],
+-            [11, "bcp_win_by", "UI", 2.0, "Win By More Than", "WB"],
+-            [12, "bcp_lose_by", "UI", 2.0, "Lose by Less Than", "LB"],
+-            [13, "bcp_xflag", "UA", 1.0, "Export Flag", "X"]],
++            [4, "bcp_group", "UI", 1.0, "Group", "G"],
++            [5, "bcp_skins", "UA", 1.0, "Skins (Y/N)", "S"],
++            [6, "bcp_sends", "UI", 2.0, "Number of Ends per Skin", "ES"],
++            [7, "bcp_p_only", "UA", 1.0, "Points Only (Y/N)", "P"],
++            [8, "bcp_e_points", "UI", 2.0, "Points per End", "PE"],
++            [9, "bcp_s_points", "UI", 2.0, "Points per Skin", "PS"],
++            [10, "bcp_g_points", "UI", 2.0, "Points per Game", "PG"],
++            [11, "bcp_bonus", "UA", 1.0, "Bonus Points (Y/N)", "B"],
++            [12, "bcp_win_by", "UI", 2.0, "Win By More Than", "WB"],
++            [13, "bcp_lose_by", "UI", 2.0, "Lose by Less Than", "LB"],
++            [14, "bcp_xflag", "UA", 1.0, "Export Flag", "X"]],
+         "idx": [
+             ["Types of Points", 1, "U", "bcp_cono", "bcp_code",
+-                "bcp_ptyp", "bcp_round"]]},
++                "bcp_ptyp", "bcp_round", "bcp_group"]]},
+     "bwlrnd": {
+         "fld": [
+             [0, "bcr_cono", "UI", 3.0, "Club Number", "Clb"],
+@@ -1644,13 +1645,16 @@ tabdic = {
+             [6, "bct_ends", "UI", 2.0, "Number of Ends per Game", "EG"],
+             [7, "bct_groups", "UA", 1.0, "Group Games by Position", "G"],
+             [8, "bct_grgame", "UI", 2.0, "Group After Game", "GG"],
+-            [9, "bct_adjust", "UA", 1.0, "Adjust Scores", "A"],
+-            [10, "bct_expunge", "TX", 10.0, "Expunge Games", "Expunge-Gm"],
+-            [11, "bct_percent", "UI", 3.0, "Retain Percentage", "RP"],
+-            [12, "bct_drawn", "UI", 2.0, "Number of Drawn Games", "DG"],
+-            [13, "bct_strict", "UA", 1.0, "Strict S v S", "V"],
+-            [14, "bct_pdiff", "UA", 1.0, "Drawn Games Differ", "D"],
+-            [15, "bct_xflag", "UA", 1.0, "Export Flag", "X"]],
++            [9, "bct_grquant", "UI", 1.0, "Number of Groups", "Q"],
++            [10, "bct_adjust", "UA", 1.0, "Adjust Scores", "A"],
++            [11, "bct_expunge", "TX", 10.0, "Expunge Games", "Expunge-Gm"],
++            [12, "bct_percent", "UI", 3.0, "Retain Percentage", "RP"],
++            [13, "bct_drawn", "UI", 2.0, "Number of Drawn Games", "DG"],
++            [14, "bct_strict", "UA", 1.0, "Strict S v S", "V"],
++            [15, "bct_pdiff", "UA", 1.0, "Games Scoring Differ", "D"],
++            [16, "bct_ppoff", "UA", 1.0, "Final Game Play-Off", "P"],
++            [17, "bct_pquan", "UI", 2.0, "Play-Off Teams", "PQ"],
++            [18, "bct_xflag", "UA", 1.0, "Export Flag", "X"]],
+         "idx": [
+             ["Types of Competitions", 1, "U", "bct_cono", "bct_code"]]},
+     "chglog": {
+@@ -4084,6 +4088,7 @@ tarmen = {
+         ["PNNY","mm_uy","rp1010",2,"Report Generator"],
+         ["PYYY","mm_uy","rp1020",3,"Report Stream"],
+         ["PNNN","mm_uy","tp1010",5,"Template Manager"],
++        ["PNNN","mm_uy","gm1010",0,"Sudoku Game"],
+         ["F","mm_uy","doManual UTY",0,"Help"],
+         ["F","mm_hp","doAbout",0,"About"],
+         ["F","mm_hp","doManual REF",0,"Reference Manual"],
+diff --git a/uty/bm1010.py b/uty/bm1010.py
+index dfc3b20..f4d470d 100644
+--- a/uty/bm1010.py
++++ b/uty/bm1010.py
+@@ -24,7 +24,7 @@ COPYING
+     along with this program. If not, see <https://www.gnu.org/licenses/>.
+ """
+ 
+-import glob, imghdr, os, pathlib, time
++import glob, os, pathlib, time
+ try:
+     import requests
+     REQ = True
+@@ -604,6 +604,20 @@ Dear John Smith ...""")])
+         self.fle["ftype"] = (("All", "*"),)
+ 
+     def doEmbed(self, frt, pag, r, c, p, i, w):
++        allowed = {
++            "bmp":  "BMP files",
++            "gif":  "GIF 87a and 89a Files",
++            "jpg":  "JPG Image Files",
++            "jpeg": "JPEG Image Files",
++            "pbm":  "Portable Bitmap Files",
++            "pdf":  "Portable Document Format (If pymupdf is installed)",
++            "pgm":  "Portable Graymap Files",
++            "png":  "Portable Network Graphics",
++            "ppm":  "Portable Pixmap Files",
++            "rast": "Sun Raster Files",
++            "rgb":  "SGI ImgLib Files",
++            "tiff": "TIFF Files",
++            "xbm":  "X Bitmap Files"}
+         if w:
+             w = w.split(",")
+             pdf = []
+@@ -611,22 +625,11 @@ Dear John Smith ...""")])
+                 if pathlib.Path(f).suffix == ".pdf" and FITZ:
+                     pdf.append(f)
+                     continue
+-                if not imghdr.what(f):
+-                    showError(self.opts["mf"].body, "Invalid File Type",
+-                """Valid File Types are as Follows:
+-
+-bmp   BMP files
+-gif   GIF 87a and 89a Files
+-jpeg  JPEG data in JFIF or Exif formats
+-pbm   Portable Bitmap Files
+-pdf   Portable Document Format (If pymupdf is installed)
+-pgm   Portable Graymap Files
+-png   Portable Network Graphics
+-ppm   Portable Pixmap Files
+-rast  Sun Raster Files
+-rgb   SGI ImgLib Files
+-tiff  TIFF Files
+-xbm   X Bitmap Files""")
++                if pathlib.Path(f).suffix.lstrip(".") not in allowed:
++                    txt = "Valid File Types are as Follows:\n"
++                    for t in allowed:
++                        txt = "%s\n%-4s %s" % (txt, t, allowed[t])
++                    showError(self.opts["mf"].body, "Invalid File Type", txt)
+                     return "Invalid File Type"
+             self.embed = w
+         else:
+diff --git a/uty/gm1010.py b/uty/gm1010.py
+index 2cdd8b0..227008a 100644
+--- a/uty/gm1010.py
++++ b/uty/gm1010.py
+@@ -1,6 +1,10 @@
+ import copy, os, random
+-from TartanClasses import MyButtonBox, MyEntry, MyFrame, tkfont, ttk
+-from tartanFunctions import askChoice, showInfo, showWarning
++from functools import partial
++from datetime import datetime
++from TartanClasses import MyButtonBox, MyEntry, MyFrame, MyLabel
++from TartanClasses import tk, tkfont, ttk
++from tartanFunctions import askChoice, askQuestion, placeWindow
++from tartanFunctions import showInfo, showWarning
+ 
+ class SudokuApp:
+     def __init__(self, parent):
+@@ -59,6 +63,10 @@ class SudokuApp:
+         self.style.configure("Action.MyButton.TButton",
+             font=(self.font_info["family"], self.font_info["size"], "bold"),
+             padding=(12, 6))
++        self.style.configure("New.TLabel", font=(self.font_info["family"],
++            self.font_info["size"]))
++        self.style.configure("New.TRadiobutton", width=6,
++            font=(self.font_info["family"], self.font_info["size"]))
+ 
+     @staticmethod
+     def doValidateWidget(proposed: str) -> bool:
+@@ -89,20 +97,22 @@ class SudokuApp:
+                     validatecommand=self.vcmd)
+                 entry.bind("<Tab>", lambda event: "break")
+                 for ch in "0123456789":
+-                    entry.bind("<KeyRelease-%s>" % ch, self.doEntry)
++                    entry.bind("<KeyRelease-%s>" % ch,
++                        partial(self.doEntry, entry))
+                 entry.grid(row=r % 3, column=c % 3, padx=1, pady=1)
+                 self.cells[r][c] = entry
++        self.butts = []
+         btn_bar = MyButtonBox(self.root)
+-        btn_bar.addButton("Generate", cmd=self.doGenerate, row=0,
+-            style="Action.MyButton.TButton")
+-        btn_bar.addButton("Solve", cmd=self.doSolve, row=0,
+-            style="Action.MyButton.TButton")
+-        btn_bar.addButton("Check Entries", cmd=self.doCheckUser, row=1,
+-            style="Action.MyButton.TButton")
+-        btn_bar.addButton("Clear Entries", cmd=self.doClearUser, row=1,
+-            style="Action.MyButton.TButton")
+-        btn_bar.addButton("Exit", cmd=self.doExit, row=2, spn=2,
+-            style="Action.MyButton.TButton")
++        self.butts.append(btn_bar.addButton("Generate", cmd=self.doGenerate,
++            row=0, style="Action.MyButton.TButton"))
++        self.butts.append(btn_bar.addButton("Solve", cmd=self.doSolve, row=0,
++            style="Action.MyButton.TButton"))
++        self.butts.append(btn_bar.addButton("Check Entries",
++            cmd=self.doCheckUser, row=1, style="Action.MyButton.TButton"))
++        self.butts.append(btn_bar.addButton("Clear Entries",
++            cmd=self.doClearUser, row=1, style="Action.MyButton.TButton"))
++        self.butts.append(btn_bar.addButton("Exit", cmd=self.doExit,
++            row=2, spn=2, style="Action.MyButton.TButton"))
+         btn_bar.pack(fill="x")
+         self.root.update_idletasks()
+         maxh = self.parent.winfo_height() * .9
+@@ -131,6 +141,29 @@ class SudokuApp:
+ 
+     def doEntry(self, *event):
+         self.root.focus_force()
++        total = 0
++        for r in range(9):
++            for c in range(9):
++                val = self.cells[r][c].get().strip()
++                if val:
++                    total += int(val)
++        if total == 405:
++            end = datetime.now()
++            dif = end - self.start
++            sec = int(dif.total_seconds())
++            mns = int(dif.total_seconds() // 60)
++            sec = sec - (mns * 60)
++            showInfo(self.master, "Solved", "      Well Done!\n\n"\
++                    f"Your playing time is {mns}:{sec:02d}")
++            self.doClearAll()
++        elif self.autochk:
++            if self.doSolve(True):
++                event[0].configure(style="Error.TEntry")
++                event[0].selection_range(0, "end")
++                event[0].focus_force()
++            else:
++                event[0].configure(style="Play.TEntry")
++                self.root.focus_force()
+ 
+     def doCheckUser(self):
+         self.doSolve(True)
+@@ -155,33 +188,27 @@ class SudokuApp:
+         error = False
+         grid = self.doReadGrid()
+         if not self.doIsBoardValid(grid):
+-            showWarning(self.root, "Invalid Board",
+-                "There are duplicate numbers in a row, column, or 3x3 box.")
++            if check and self.autochk:
++                mess = "This number is a duplicated in a row, column or box."
++            else:
++                mess = "There are duplicate numbers in rows, columns or boxes."
++            showWarning(self.master, "Invalid Board", mess)
+             error = True
+-        elif self.doBacktrack(grid):
++        elif self.doBackTrack(grid):
+             for r in range(9):
+                 for c in range(9):
+                     if not check and not self.given_mask[r][c]:
+                         self.cells[r][c].delete(0, "end")
+                         self.cells[r][c].insert(0, str(grid[r][c]))
+         else:
+-            showInfo(self.root, "No Solution",
+-                "This Sudoku configuration has no valid solution.")
++            showInfo(self.master, "No Solution",
++                "This configuration has no valid solution.")
+             error = True
+         if check:
+-            if not error:
+-                total = 0
+-                for r in range(9):
+-                    for c in range(9):
+-                        val = self.cells[r][c].get()
+-                        if val:
+-                            total += int(val)
+-                if total == 405:
+-                    showInfo(self.root, "Solved",
+-                        "You Have Solved It, Well Done!")
+-                    self.doClearAll()
+-                else:
+-                    showInfo(self.root, "Info", "All OK So Far")
++            if error and self.autochk:
++                return error
++            if not error and not self.autochk:
++                showInfo(self.master, "Checked", "All OK")
+         self.root.focus_force()
+ 
+     @staticmethod
+@@ -209,14 +236,14 @@ class SudokuApp:
+                         return False
+         return True
+ 
+-    def doBacktrack(self, grid: list[list[int]]) -> bool:
++    def doBackTrack(self, grid: list[list[int]]) -> bool:
+         for r in range(9):
+             for c in range(9):
+                 if grid[r][c] == 0:
+                     for num in range(1, 10):
+                         if self.doIsValid(grid, r, c, num):
+                             grid[r][c] = num
+-                            if self._backtrack(grid):
++                            if self.doBackTrack(grid):
+                                 return True
+                             grid[r][c] = 0
+                     return False
+@@ -266,20 +293,58 @@ class SudokuApp:
+                         return count
+             return 1
+ 
++        def doNewExit():
++            root.destroy()
++
+         self.doClearAll()
+-        head = "New Game"
+-        mess = "Select Difficulty Level"
+-        butt = (
+-            ("Easy", "E"),
+-            ("Medium", "M"),
+-            ("Difficult", "D"))
+-        ok = askChoice(self.root, head, mess, butt, default="M")
+-        if ok == "E":
++        for but in self.butts:
++            but.configure(state="disabled")
++        root = tk.Toplevel(self.root)
++        root.title("New Game")
++        root.attributes("-topmost", True)
++        root.columnconfigure(0, weight=1)
++        root.columnconfigure(1, weight=1)
++        root.columnconfigure(2, weight=1)
++        root.rowconfigure(0, weight=1)
++        root.rowconfigure(1, weight=1)
++        root.rowconfigure(2, weight=1)
++        # Shared variables with a default selection
++        ops1 = tk.StringVar(value="Simple")
++        ops2 = tk.StringVar(value="Manual")
++        opt1 = ["Simple", "Medium", "Hard"]
++        opt2 = ["Manual", "Auto"]
++        lab = MyLabel(root, text="Game Level", style="New.TLabel")
++        lab.grid(row=0, padx=1, pady=1)
++        lab = MyLabel(root, text="Check Game", style="New.TLabel")
++        lab.grid(row=1, padx=1, pady=1)
++        for col, text in enumerate(opt1):
++            rb = ttk.Radiobutton(root, text=text, value=text, variable=ops1,
++                style="New.TRadiobutton")
++            rb.grid(row=0, column=col+1, padx=1, pady=1, sticky="w")
++        for col, text in enumerate(opt2):
++            rb = ttk.Radiobutton(root, text=text, value=text, variable=ops2,
++                style="New.TRadiobutton")
++            rb.grid(row=1, column=col+1, padx=1, pady=1, sticky="w")
++        but = ttk.Button(root, text="Continue", command=doNewExit,
++            style="Action.MyButton.TButton")
++        but.grid(row=2, column=1, columnspan=2, pady=(1, 1), sticky="ew")
++        placeWindow(root, self.root)
++        root.after(10, root.grab_set())
++        root.wait_window()
++        if ops1.get() == "Simple":
+             holes = 30
+-        elif ok == "M":
++        elif ops1.get() == "Medium":
+             holes = 40
+         else:
+             holes = 50
++        if ops2.get() == "Manual":
++            self.autochk = False
++        else:
++            self.autochk = True
++        for num, but in enumerate(self.butts):
++            if self.autochk and num in (2, 3):
++                continue
++            but.configure(state="normal")
+         # 1. Generate a complete valid board
+         solution = [[0] * 9 for _ in range(9)]
+         doFillBoard(solution)
+@@ -306,6 +371,7 @@ class SudokuApp:
+             SAMPLE_PUZZLE.append(lin)
+         self.doLoad(SAMPLE_PUZZLE)
+         self.root.update_idletasks()
++        self.start = datetime.now()
+         self.root.focus_force()
+ 
+     def doClearAll(self):
+diff --git a/uty/mklinux.py b/uty/mklinux.py
+index b58d434..1b69895 100644
+--- a/uty/mklinux.py
++++ b/uty/mklinux.py
+@@ -117,7 +117,8 @@ if onefle:
+ else:
+     subprocess.call(["pyinstaller", "onedir.spec"], stdout=out, stderr=out)
+ # Copy files to DPT
+-shutil.copytree("thm", os.path.join(prgdir, "thm"))
++if os.path.exists("thm"):
++    shutil.copytree("thm", os.path.join(prgdir, "thm"))
+ shutil.copy("tartan.ico", prgdir)
+ if onefle:
+     shutil.copy(os.path.join("dist", "ms0000"), prgdir)
+diff --git a/uty/mkwindows.py b/uty/mkwindows.py
+index a4b841f..c65495a 100644
+--- a/uty/mkwindows.py
++++ b/uty/mkwindows.py
+@@ -28,31 +28,24 @@ def doUpgrade():
+         if len(mod) == 4 and mod[3] != "win32":
+             continue
+         mods.append(mod[1])
+-    cmd = "python -m pip -q install %s --user --upgrade"
++    cmd = "python -m pip -q install %s --user --upgrade --no-warn-script-location"
+     for mod in mods:
+         try:
+-            exe = cmd % mod
++            if mod == "pymupdf":
++                if PFX in ("7", "8", "32"):
++                    exe = cmd % "pymupdf<2.0"
++                else:
++                    exe = cmd % "pymupdf"
++            elif mod == "psycopg":
++                if PFX in ("7", "8", "32"):
++                    exe = cmd % "psycopg2-binary==2.9.9"
++                else:
++                    exe = cmd % "psycopg[binary]"
++            else:
++                exe = cmd % mod
+             subprocess.run(exe.split(), check=True)
+-            if mod == "psycopg":
+-                exe = cmd % "psycopg-binary"
+-                try:
+-                    subprocess.run(exe.split(), check=True,
+-                        stderr=subprocess.DEVNULL)
+-                except Exception as err:
+-                    raise Exception(err)
+-            print("Upgraded", mod)
+         except Exception as err:
+-            if mod == "psycopg":
+-                os.system("python -m pip -q uninstall %s -y" % mod)
+-                try:
+-                    mod = "psycopg2-binary==2.9.9"
+-                    exe = cmd % mod
+-                    subprocess.run(exe.split(), check=True)
+-                    print("Upgraded %s" % mod)
+-                except Exception as err:
+-                    print("ERR", err)
+-            else:
+-                print("ERR", err)
++            print("ERR", mod, "\n", err)
+ 
+ HOM = str(pathlib.Path.home())
+ if "WINEPREFIX" in os.environ:
+@@ -157,7 +150,8 @@ subprocess.call(cmd, stdout=out, stderr=out)
+ # Copy files to DPT
+ shutil.copytree("doc", os.path.join(DPT, "doc"))
+ shutil.copytree("snd", os.path.join(DPT, "snd"))
+-shutil.copytree("thm", os.path.join(DPT, "thm"))
++if os.path.exists("thm"):
++    shutil.copytree("thm", os.path.join(DPT, "thm"))
+ shutil.copy("tartan.ico", DPT)
+ if onefle:
+     shutil.copy(os.path.join("dist", "ms0000.exe"), DPT)
+diff --git a/uty/pkgprg.py b/uty/pkgprg.py
+index 34a0ca4..a023560 100644
+--- a/uty/pkgprg.py
++++ b/uty/pkgprg.py
+@@ -13,7 +13,6 @@ import sys
+ import time
+ import traceback
+ 
+-
+ def exeCmd(cmd):
+     try:
+         os.system(cmd)
+@@ -73,14 +72,14 @@ mkcd = False
+ newver = None
+ publish = False
+ incunc = True
+-upgpip = False
++ugpip = False
+ verinc = False
+ windows = False
+ linux = False
+ onefle = False
+ tmpfle = None
+ try:
+-    opts, args = getopt.getopt(sys.argv[1:], "b:ceghilopt:uv:w:")
++    opts, args = getopt.getopt(sys.argv[1:], "b:ceghilmopt:uv:w:")
+ except:
+     print("Required arguments missing", sys.argv[1:])
+     sys.exit()
+@@ -101,13 +100,21 @@ Usage: python pkgprg.py [options]
+     -o Generate Onefile (%s)
+     -i Increment Version (%s)
+     -l Linux Executable (%s)
++    -m Only Generate changes.txt file
+     -p Publish Version (%s)
+     -t Temporary Work Directory (%s)
+     -u Upgrade python modules (%s)
+     -v New Version Number
+-    -w Windows Installer for Architecture 0=all, 7, 8, 32 and 64 (False)""" % (bd, mkcd, email, incunc, verinc, linux, onefle, publish, tmpfle, upgpip))
++    -w Windows Installer for Architecture 0=all, 7, 8, 32 and 64 (False)""" % (
++        bd, mkcd, email, incunc, verinc, linux, onefle, publish, tmpfle, ugpip))
+         exeCmd("python uty/mkwindows.py -h")
+         sys.exit()
++    elif o == "-m":
++        sys.path.insert(0, os.path.join(vd, "uty"))
++        import mkchgs
++        mkchgs.makeChgs()
++        os.system("vim changes.txt")
++        sys.exit()
+     elif o == "-b":
+         bd = v
+     elif o == "-c":
+@@ -128,7 +135,7 @@ Usage: python pkgprg.py [options]
+     elif o == "-t":
+         tmpfle = v
+     elif o == "-u":
+-        upgpip = True
++        ugpip = True
+     elif o == "-v":
+         newver = v
+     elif o == "-w":
+@@ -182,10 +189,6 @@ else:
+ os.chdir(pypath)
+ if newver and newver != "%s.%s" % over:
+     try:
+-        if not os.path.exists("changes.txt"):
+-            # Create changes.txt
+-            sys.path.insert(0, os.path.join(pypath, "uty"))
+-            import mkchgs
+         # Change version number in ms0000.py, SYS.rst, Downloads.rst
+         old = open("ms0000.py", "r")
+         lin = old.readlines()
+@@ -246,8 +249,13 @@ if newver and newver != "%s.%s" % over:
+         exeCmd(sta)
+         dif += " > ver/ver_%s.%s.diff" % tuple(cver)
+         exeCmd(dif)
+-        if os.path.exists("changes.txt"):
+-            exeCmd("mv changes.txt ver/ver_%s.%s.changes" % (cver[0], cver[1]))
++        if not os.path.exists("changes.txt"):
++            # Create changes.txt
++            sys.path.insert(0, os.path.join(pypath, "uty"))
++            import mkchgs
++            mkchgs.makeChgs()
++            os.system("vim changes.txt")
++        exeCmd("mv changes.txt ver/ver_%s.%s.changes" % (cver[0], cver[1]))
+         # Create changes module
+         chg = open("tarchg.py", "w")
+         chg.write('changes = """')
+@@ -313,7 +321,7 @@ if incunc:
+     # Update the zip with tarchg.py and tartan.ico
+     exeCmd("zip -qr %s/tarzip tarchg.py tartan.ico" % bd)
+     # Update the zip with uncommitted files
+-    exeCmd("zip -qr %s/tarzip ass/*0.py bkm/*0.py bks/*0.py bwl/*0.py "\
++    exeCmd("zip -qru %s/tarzip ass/*0.py bkm/*0.py bks/*0.py bwl/*0.py "\
+         "crs/*0.py csh/*0.py drs/*0.py gen/*0.py lon/*0.py mem/*0.py "\
+         "mst/*0.py rca/*0.py rtl/*0.py scp/*0.py sls/*0.py str/*0.py "\
+         "tab/*0.py ms0000.py TartanClasses.py tartanFunctions.py "\
+@@ -379,11 +387,11 @@ if windows:
+                 cmd = "mkwindows.py -a%s" % bit
+                 if onefle:
+                     cmd += " -o"
+-                if upgpip:
++                if ugpip:
+                     # Update dependancies
+                     cmd += " -u"
+                 exeCmd("ssh paul@%s python %s" % (name, cmd))
+-                exeCmd("scp paul@%s:tartan-6-%s.exe %s/%s" % (bit, bd, bx))
++                exeCmd("scp paul@%s:tartan-6-%s.exe %s/%s" % (bit,bitw,bd,bx))
+     else:
+         for bit in bits:
+             print("Packaging %s bit" % bit)
+@@ -398,7 +406,7 @@ if windows:
+             cmd = "%s cmd /c python %s/uty/mkwindows.py -a%s" % (cmd, bv, bit)
+             if onefle:
+                 cmd += " -o"
+-            if upgpip:
++            if ugpip:
+                 cmd += " -u"
+             if tmpfle:
+                 cmd += " -t%s" % tmpfle
+@@ -407,7 +415,7 @@ if linux:
+     cmd = "python %s/uty/mklinux.py" % bv
+     if onefle:
+         cmd += " -o"
+-    if upgpip:
++    if ugpip:
+         cmd += " -u"
+     exeCmd(cmd)
+ if publish:
+@@ -429,7 +437,10 @@ if publish:
+         else:
+             addPage(doc, fle)
+     doc.close()
+-    exeCmd("rst2pdf %s/%s/doc/Manual.rst -o /tmp/Manual.pdf" % (bd, bv))
++    from TartanClasses import MakeManual
++    man = MakeManual(man, vwr="evince")
++    pdf = "/tmp/Manual.pdf"
++    man.fpdf.output(pdf)
+     # Create changes rst
+     rst = open("doc/Changes.txt", "w")
+     chg = __import__("tarchg")
+@@ -508,22 +519,28 @@ if publish:
+         exeCmd("mkdir %s/TartanCD" % bd)
+         if os.path.isdir("%s/tempcd" % bd):
+             shutil.rmtree("%s/tempcd" % bd)
++        exeCmd("mkdir %s/tempcd" % bd)
+         # Executables
+-        exeCmd("mkdir -p %s/tempcd/Other" % bd)
+-        exeCmd("cp -p %s/%s/Tartan* %s/tempcd/" % (bd, bx, bd))
+-        exeCmd("cp -pr %s/%s/* %s/tempcd/Other/" % (bd, bx, bd))
+-        exeCmd("rm %s/tempcd/Other/Tartan*" % bd)
+-        exeCmd("rm %s/tempcd/Other/??????-[5,6]*.exe" % bd)
++        exeCmd("cp -p %s/%s/Tartan_%s.%s-*.exe %s/tempcd/" % (
++            bd,bx,cver[0],cver[1],bd))
++        # Icon
++        exeCmd("cp -p %s/%s/tartan.ico %s/tempcd/" % (bd, bv, bd))
++        # Autorun
+         auto = open("%s/tempcd/AUTORUN.INF" % bd, "w")
+         auto.write(r"""[autorun]
++    open=Tartan_%s.%s-64.exe
++    icon=tartan.ico,0
++    label=Tartan %s.%s
++    action=Install Tartan %s.%s
++    shell=install
+     shell\install=&Install
+     shell\install\command=Tartan_%s.%s-64.exe
+-""" % (cver[0], cver[1]))
++""" % (cver[0],cver[1],cver[0],cver[1],cver[0],cver[1],cver[0],cver[1]))
+         auto.close()
+         exeCmd("todos -o %s/tempcd/AUTORUN.INF" % bd)
+         exeCmd("chmod a+x %s/tempcd/AUTORUN.INF" % bd)
+         # Add Documentation
+-        exeCmd("cp /tmp/Manual.pdf %s/tempcd/Manual.pdf" % bd)
++        exeCmd("cp %s %s/tempcd/Manual.pdf" % (pdf, bd))
+         # Make CD iso
+         exeCmd("mkisofs -r -J -l -D -V 'Tartan Systems %s.%s' "\
+             "-p 'Paul Malherbe paul@tartan.co.za' -copyright 'Paul "\

@@ -603,8 +603,18 @@ class gl1030(object):
                     if dat[0] != "genrpt":
                         err = "This File Does Not Contain a Valid Format"
                         break
+                    if dat[1] and dat[1] != self.opts["conum"]:
+                        ok = askQuestion(self.opts["mf"].body, "Replace",
+                            "Change Company Number from %s tp %s?" % (
+                            dat[1], self.opts["conum"]))
+                        if ok == "no":
+                            err = "Invalid Company"
+                            break
+                        cono = self.opts["conum"]
+                    else:
+                        cono = dat[1]
                     chk = self.sql.getRec("genrpt",
-                        where=[("glr_cono", "=", dat[1]), ("glr_repno", "=",
+                        where=[("glr_cono", "=", cono), ("glr_repno", "=",
                             dat[2]), ("glr_seq", "=", 0)], limit=1)
                     if chk:
                         ok = askQuestion(self.opts["mf"].body, "Replace?",
@@ -612,12 +622,14 @@ class gl1030(object):
                             "to Replace It?")
                         if ok == "yes":
                             self.sql.delRec("genrpt", where=[("glr_cono", "=",
-                                dat[1]), ("glr_repno", "=", dat[2])])
+                                cono), ("glr_repno", "=", dat[2])])
                         else:
                             err = "Report Already Exists"
                             break
+                    dat[1] = cono
                     self.sql.insRec("genrpt", data=dat[1:])
                 else:
+                    dat[1] = cono
                     self.sql.insRec(dat[0], data=dat[1:])
         if nam and not err:
             self.opts["mf"].dbm.commitDbase(ask=True)
